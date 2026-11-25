@@ -420,8 +420,10 @@ Two properties worth understanding before trusting a batch:
   Braintrust itself is closed-source SaaS built around the open `autoevals` scorer
   library, and Phoenix's server and evals library ship under Elastic License 2.0,
   which isn't OSI-approved, while its client is Apache-2.0.
-  Langfuse and Opik are the ones with side-by-side human annotation queues, the closest
-  any of the five get; none of them scaffold judge/human alignment as a gated step.
+  Langfuse and Opik have side-by-side human annotation queues. LangSmith goes further
+  with Align Evals, which scores a judge prompt against human labels as raw agreement
+  on the examples it was tuned on. None of the five refuses to promote a judge that
+  falls below an agreement bar.
 - **EvalGen** (Shankar et al., UIST 2024) — demonstrated the judge-alignment step
   specifically: generate candidate judge prompts, use human grades on a subset to select
   among them, and named criteria drift along the way. A research prototype, not a
