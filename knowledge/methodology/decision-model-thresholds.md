@@ -1,6 +1,6 @@
 ---
 name: decision-model-thresholds
-description: Tune a decision model's threshold on held-out folds and check its calibration before it judges, per Husain and Saha (2026-10), and how axial does it
+description: Tune and calibrate a decision model before it judges, when one fits, escalating unsure cases, running old and new models side by side, and how axial does it
 shelf: methodology
 updated: 2026-11-24
 sources:

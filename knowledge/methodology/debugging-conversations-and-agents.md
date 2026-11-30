@@ -2,7 +2,7 @@
 name: debugging-conversations-and-agents
 description: Find the first failure in a conversation or agent run, cut it to the smallest failing test, and count failures by step in a transition matrix
 shelf: methodology
-updated: 2026-11-24
+updated: 2026-11-29
 sources:
   - url: https://hamel.dev/blog/posts/evals-faq/how-do-i-debug-multi-turn-conversation-traces.html
     read: 2026-11-24
@@ -94,16 +94,21 @@ The flashcard gives three steps.
 
 1. List the states the agent can be in, such as Plan, Search, Code and Finalize.
 2. Draw a grid with the "from" state on the rows and the "to" state on the columns.
-3. For each failure, find the last successful transition before the error and add one
-   to that cell.
+3. For each failure, find the last state that succeeded and the state where the first
+   error occurred, and add one to the cell where that row and that column meet.
 
-The FAQ words the axes as the last successful state on the rows and the state where
-the first failure occurred on the columns. In its text-to-SQL example the transition
-from generating SQL to executing it holds 12 failures and the one from deciding on a
-tool to planning a calendar step holds 2, which says where to look first. It also
-shows a matrix from Bryan Bischof's talk *Failure is a Funnel* (Data Council, 2025)
-and notes that how the matrix is organised depends on the application: Bischof's
-agent has an inherently sequential workflow, which he uses for further analysis.
+Step 3 is worded as the FAQ words it: the last successful state on the rows and the
+state where the first failure occurred on the columns. The card's sentence for the
+step says to identify "the last successful transition that happened before the error",
+which can be read as the transition before the one that failed. Its example grid
+labels the columns "Failure Occurred In State", so it counts the same cell as the FAQ.
+
+In the FAQ's text-to-SQL example the transition from generating SQL to executing it
+holds 12 failures and the one from deciding on a tool to planning a calendar step
+holds 2, which says where to look first. The FAQ also shows a matrix from Bryan
+Bischof's talk *Failure is a Funnel* (Data Council, 2025) and notes that how the
+matrix is organised depends on the application: Bischof's agent has an inherently
+sequential workflow, which he uses for further analysis.
 
 ## In axial
 
