@@ -18,6 +18,18 @@ sources:
     read: 2026-11-17
   - url: https://pypi.org/project/arize-phoenix-otel/
     read: 2026-11-17
+  - url: https://arize.com/docs/phoenix/llms.txt
+    read: 2026-11-30
+  - url: https://arize.com/docs/phoenix/cookbook/evaluation/creating-a-custom-llm-evaluator-with-a-benchmark-dataset
+    read: 2026-11-30
+  - url: https://arize.com/docs/phoenix/cookbook/human-in-the-loop-workflows-annotations/aligning-llm-evals-with-human-annotations-typescript
+    read: 2026-11-30
+  - url: https://arize.com/docs/phoenix/cookbook/prompt-engineering/llm-as-a-judge-prompt-optimization
+    read: 2026-11-30
+  - url: https://arize.com/docs/phoenix/cookbook/evaluation/code-readability-evaluation
+    read: 2026-11-30
+  - url: https://arize.com/docs/phoenix/evaluation/server-evals/llm-evaluators
+    read: 2026-11-30
 license: Elastic-2.0
 related: [landscape-overview]
 ---
@@ -48,7 +60,11 @@ License confusion: people call it open source, but the server and the evals libr
 
 ## Relation to axial
 
-LangSmith, Langfuse, Opik, Weave, Braintrust and Phoenix are excellent at storing traces, running datasets and wiring up "an" LLM-as-judge. Their judge-authoring path is almost always "write a judge prompt and ship it"; deriving the judge's rubric from a labelled sample and measuring judge/human agreement (Cohen's kappa, TPR/TNR) before trusting it is rare. A few (Langfuse, Opik) let you attach human annotation queues and LLM judges *side by side*. LangSmith goes further with Align Evals (2025-07), which runs a judge prompt over human-labelled examples, reports the share it agrees on and lists the disagreements to iterate on. Its docs describe raw agreement on the examples the prompt was tuned on, with no held-out split and no bar a judge must clear ([LangSmith](langsmith.md)). The *alignment* step (comparing judge verdicts to human labels, flagging disagreement, iterating the rubric) is what EvalGen's research prototype demonstrated and what practitioners otherwise do by hand in spreadsheets and notebooks.
+Phoenix stores traces, takes human annotations on spans, and runs LLM evaluators from the `arize-phoenix-evals` library or server-side on datasets. It documents judge alignment, the step `axial judge` and `axial align` perform, as cookbook tutorials built on datasets and experiments. The docs index read on 2026-11-30 lists no product page for it, and the page on server-side LLM evaluators does not mention human labels.
+
+"Creating a Custom LLM Evaluator with a Benchmark Dataset" (Python) has you annotate spans in the UI, build a dataset from the annotated spans, and run the judge prompt over it as an experiment whose evaluator checks the judge's label against the annotation. You then edit the prompt and compare the runs. "Aligning LLM Evals with Human Feedback" (TypeScript) does the same over three labels, with an evaluator that scores 1 when the judge matches the annotation and 0 when it does not. In both, each run reports how often the judge matched the human label, and the mismatches are there to inspect. "LLM-as-a-Judge Prompt Optimization" tries prompt techniques on a dataset of 30 responses with ground-truth scores out of 10, and counts a judge score within 2 of the ground truth as correct. A fourth cookbook, "Code Readability Evaluation", tunes nothing: it runs a judge over a benchmark with human readability labels and prints a classification report and a normalized confusion matrix.
+
+axial differs in three ways. The alignment tutorials report raw agreement. Only the readability cookbook goes further, with a classification report and a normalized confusion matrix for its two classes, and none reports kappa; axial prints TPR and TNR beside raw agreement because at a 5% failure rate a judge that always passes scores 95%. The alignment tutorials tune the prompt and score it on the same examples; axial freezes a dev and test split and promotes on test. The Python tutorial says there is no universal pass mark and that a judge should not be trusted in production until it agrees with the benchmark, which is advice that nothing in the flow enforces; `axial promote` refuses a judge whose test TPR or TNR falls below the threshold.
 
 No dependency. Code that reads traces out of a running Phoenix server needs only the Apache-2.0 client as a dependency. The server it talks to stays ELv2, and so does `arize-phoenix-evals`, Phoenix's own judge library.
 
@@ -57,3 +73,5 @@ No dependency. Code that reads traces out of a running Phoenix server needs only
 2026-11-17: the 2026-09-17 version said the issue asking Arize to relicense the client was open, and gave the whole project as Elastic License 2.0. The issue was closed on 2025-11-19. The client and the OpenTelemetry package are Apache-2.0, and the server and the evals library are ELv2. The description, What it is, Biggest complaint and Relation to axial now say so.
 
 2026-11-25: Relation to axial said that none of LangSmith, Langfuse, Opik, Weave, Braintrust and Phoenix scaffolds the alignment step as a guided workflow. LangSmith's Align Evals has done so since 2025-07-29; see [LangSmith](langsmith.md). Only that claim was rechecked. This entry's own sources were not read again, so `updated` keeps its date.
+
+2026-11-30: Relation to axial said that Phoenix, like the other platforms it named, leaves the alignment step to be done by hand, and the 2026-11-25 note left that unchecked for Phoenix. Checked on 2026-11-30: Phoenix's docs carry cookbook tutorials that score a judge against human annotations as an experiment and iterate on the prompt, and no product feature for it. Relation to axial was a paragraph shared with five other entries; it is now specific to Phoenix. Only the judge-alignment claim was checked, against the six sources dated 2026-11-30. This entry's seven earlier sources were not read again, so `updated` keeps its date.

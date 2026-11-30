@@ -420,10 +420,16 @@ Two properties worth understanding before trusting a batch:
   Braintrust itself is closed-source SaaS built around the open `autoevals` scorer
   library, and Phoenix's server and evals library ship under Elastic License 2.0,
   which isn't OSI-approved, while its client is Apache-2.0.
-  Langfuse and Opik have side-by-side human annotation queues. LangSmith goes further
-  with Align Evals, which scores a judge prompt against human labels as raw agreement
-  on the examples it was tuned on. None of the five refuses to promote a judge that
-  falls below an agreement bar.
+  All five document some way to check a judge against labelled examples. LangSmith's
+  Align Evals reports raw agreement on the examples the prompt was tuned on. Langfuse's
+  Score Analytics shows a confusion matrix and Cohen's kappa for a judge score against
+  a human one, and its agent skill runs a calibration that reports accuracy. Opik's
+  tutorials have an optimizer rewrite the judge's rubric toward human scores, and
+  Phoenix's cookbook runs the judge as an experiment against annotated examples.
+  Braintrust's docs give advice, a prompt for its Loop agent and a way to run a scorer
+  over a dataset of expected verdicts. As read on 2026-11-30, the flows that tune a
+  judge prompt score it on the examples it was tuned on, and none of the five refuses
+  a judge that falls below an agreement bar.
 - **EvalGen** (Shankar et al., UIST 2024) — demonstrated the judge-alignment step
   specifically: generate candidate judge prompts, use human grades on a subset to select
   among them, and named criteria drift along the way. A research prototype, not a
