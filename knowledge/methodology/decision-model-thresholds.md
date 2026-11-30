@@ -1,6 +1,6 @@
 ---
 name: decision-model-thresholds
-description: Tune and calibrate a decision model before it judges, when one fits, escalating unsure cases, running old and new models side by side, and how axial does it
+description: Tune a decision model's threshold and check its calibration, per Husain and Saha; when one fits, escalating unsure cases, swapping models, and what axial does
 shelf: methodology
 updated: 2026-11-24
 sources:
