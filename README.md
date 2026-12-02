@@ -425,11 +425,22 @@ Two properties worth understanding before trusting a batch:
   Score Analytics shows a confusion matrix and Cohen's kappa for a judge score against
   a human one, and its agent skill runs a calibration that reports accuracy. Opik's
   tutorials have an optimizer rewrite the judge's rubric toward human scores, and
-  Phoenix's cookbook runs the judge as an experiment against annotated examples.
+  its agent skill pack has a coding agent report TPR and TNR on a test set scored
+  once.
+  Phoenix's cookbook runs the judge as an experiment against annotated examples, and
+  since 2026-11-25 its repository ships an agent skill that has a coding agent report
+  recall and precision against human labels and score a held-out set once.
   Braintrust's docs give advice, a prompt for its Loop agent and a way to run a scorer
-  over a dataset of expected verdicts. As read on 2026-11-30, the flows that tune a
-  judge prompt score it on the examples it was tuned on, and none of the five refuses
-  a judge that falls below an agreement bar.
+  over a dataset of expected verdicts, and its `eval-library` skills have a coding
+  agent report kappa against expert labels. Four of these skill sets also cover
+  error analysis: Langfuse's and Opik's have you review the traces, Phoenix's has the
+  agent write the notes, and Braintrust's has the agent search and cluster traces for a
+  person to triage. As read on 2026-12-02 (LangSmith on 2026-11-25), no source read
+  for the five describes code that refuses a judge below an agreement bar. The
+  skills state bars as advice to the agent, and Opik's withholds a `ship` verdict
+  until a person sets a flag by hand. Outside the skills from Phoenix, Opik and
+  Braintrust, the flows that tune a judge prompt score it on the examples it was
+  tuned on.
 - **EvalGen** (Shankar et al., UIST 2024) — demonstrated the judge-alignment step
   specifically: generate candidate judge prompts, use human grades on a subset to select
   among them, and named criteria drift along the way. A research prototype, not a
