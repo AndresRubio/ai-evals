@@ -46,7 +46,7 @@ related: [landscape-overview]
 
 LangChain's proprietary platform for tracing, evaluating and deploying LLM applications and agents. It is sold as a hosted service, with hybrid and self-hosted deployment on the Enterprise plan. The frontmatter `license` field covers the platform.
 
-Two open packages sit beside it, both MIT on PyPI. `langsmith` is the client. `openevals` is a library of prebuilt evaluators. Its README covers LLM-as-judge with prebuilt prompts, structured-output and code checks, agent trajectory match, exact match, Levenshtein distance and embedding similarity, and also RAG evaluators and simulated multi-turn conversations. Its quickstart sets an OpenAI API key and does not mention LangSmith. A later section shows how to log evaluator results to LangSmith to track experiments over time.
+Two open packages sit beside it, both MIT on PyPI. `langsmith` is the client. `openevals` is a library of prebuilt evaluators. Among the evaluators its README documents are LLM-as-judge with prebuilt prompts, structured-output and code checks, agent trajectory match, exact match, Levenshtein distance, embedding similarity, RAG evaluators and simulated multi-turn conversations. Its quickstart sets an OpenAI API key and does not mention LangSmith. A later section shows how to log evaluator results to LangSmith to track experiments over time.
 
 Three platform features bear on error analysis. Align Evals (2025-07-29) scores a judge against human labels, Insights sorts traces into categories, and Engine (public beta from 2026-05-13) is an agent that finds recurring failures in traces and proposes fixes. Context Hub (2026-05-13) stores and versions agent context files such as `AGENTS.md` and skills, and has no eval function.
 
