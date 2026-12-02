@@ -2,10 +2,10 @@
 name: langsmith
 description: LangChain's closed tracing and eval platform; Align Evals scores a judge against human labels, and Engine clusters trace failures into issues
 shelf: landscape
-updated: 2026-11-25
+updated: 2026-12-02
 sources:
   - url: https://docs.langchain.com/langsmith/evaluation
-    read: 2026-11-25
+    read: 2026-12-02
   - url: https://docs.langchain.com/langsmith/improve-judge-evaluator-feedback
     read: 2026-11-25
   - url: https://www.langchain.com/blog/introducing-align-evals
@@ -27,7 +27,7 @@ sources:
   - url: https://www.langchain.com/pricing
     read: 2026-11-25
   - url: https://github.com/langchain-ai/openevals
-    read: 2026-11-25
+    read: 2026-12-02
   - url: https://pypi.org/project/langsmith/
     read: 2026-11-25
   - url: https://pypi.org/project/openevals/
@@ -35,7 +35,7 @@ sources:
   - url: https://pypi.org/project/agentevals/
     read: 2026-11-25
   - url: https://www.braintrust.dev/articles/langsmith-alternatives-2026
-    read: 2026-11-25
+    read: 2026-12-02
 license: proprietary
 related: [landscape-overview]
 ---
@@ -46,7 +46,7 @@ related: [landscape-overview]
 
 LangChain's proprietary platform for tracing, evaluating and deploying LLM applications and agents. It is sold as a hosted service, with hybrid and self-hosted deployment on the Enterprise plan. The frontmatter `license` field covers the platform.
 
-Two open packages sit beside it, both MIT on PyPI. `langsmith` is the client. `openevals` is a library of prebuilt evaluators: LLM-as-judge with prebuilt prompts, structured-output and code checks, agent trajectory match, exact match, Levenshtein distance and embedding similarity. Its quickstart needs a model provider's API key and no LangSmith account; logging results to LangSmith is an optional step.
+Two open packages sit beside it, both MIT on PyPI. `langsmith` is the client. `openevals` is a library of prebuilt evaluators. Its README covers LLM-as-judge with prebuilt prompts, structured-output and code checks, agent trajectory match, exact match, Levenshtein distance and embedding similarity, and also RAG evaluators and simulated multi-turn conversations. Its quickstart sets an OpenAI API key and does not mention LangSmith. A later section shows how to log evaluator results to LangSmith to track experiments over time.
 
 Three platform features bear on error analysis. Align Evals (2025-07-29) scores a judge against human labels, Insights sorts traces into categories, and Engine (public beta from 2026-05-13) is an agent that finds recurring failures in traces and proposes fixes. Context Hub (2026-05-13) stores and versions agent context files such as `AGENTS.md` and skills, and has no eval function.
 
@@ -64,7 +64,7 @@ Everything except the two open packages needs a LangSmith account. The Developer
 
 ## Maturity
 
-As of 2026-11-25: very active. `langsmith` 0.16.2 was released on 2026-11-24 and `openevals` 0.2.5 on 2026-11-12. `agentevals`, the agent-specific sibling that the `openevals` README points to, last released 0.0.9 on 2025-07-24.
+As of 2026-11-25: very active. `langsmith` 0.16.2 was released on 2026-11-24 and `openevals` 0.2.5 on 2026-11-12. `agentevals`, which the `openevals` README points to for evals specific to agents, last released 0.0.9 on 2025-07-24.
 
 Engine launched in public beta on 2026-05-13. LangChain's post of 2026-08-25 says it had by then scanned over 60 million traces and found more than 20,000 issues, and that it reached self-hosted deployments with that release; those are the vendor's figures. The docs mark its fix validation and red teaming as beta and LangSmith Cloud only.
 
