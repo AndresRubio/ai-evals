@@ -423,7 +423,7 @@ Two properties worth understanding before trusting a batch:
 - **lm-evaluation-harness** — foundation-model benchmarking, where the taxonomy is the
   benchmark and is given to you. Different problem.
 - **Langfuse, Opik, LangSmith, Braintrust, Phoenix** — trace storage and judge running;
-  Braintrust itself is closed-source SaaS built around the open `autoevals` scorer
+  Braintrust itself is a closed-source platform built around the open `autoevals` scorer
   library, and Phoenix's server and evals library ship under Elastic License 2.0,
   which isn't OSI-approved, while its client is Apache-2.0.
   All five document some way to check a judge against labelled examples. LangSmith's
