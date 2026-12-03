@@ -2,18 +2,24 @@
 
 From raw traces to an LLM judge you have actually measured.
 
-Every tool surveyed here assumes you already know your metrics before you open it.
-promptfoo wants an assertion. DeepEval and Ragas ship a catalogue of pre-named metrics.
-Pydantic Evals wants a rubric. Inspect AI will run any dataset, agent or model-graded
-scorer you give it, but the scorer arrives already written; lm-evaluation-harness
-starts from a fixed benchmark whose ground truth is handed to you. The observability
-platforms store traces beautifully and then, almost universally, ask you to write a
-judge prompt and ship it.
+The eval libraries and harnesses surveyed here assume you already know your metrics
+before you open them. promptfoo wants an assertion. DeepEval and Ragas ship a catalogue
+of pre-named metrics. Pydantic Evals wants a rubric. Inspect AI will run any dataset,
+agent or model-graded scorer you give it, but the scorer arrives already written;
+lm-evaluation-harness starts from a fixed benchmark whose ground truth is handed to
+you. The observability platforms store traces beautifully, and they will run a judge
+prompt whether or not anyone has checked it against labels.
 
-None of the tools surveyed help with the part that decides whether any of it works:
-reading real failures, deciding what "good" means for your system, and proving your
-automated judge agrees with your humans before you trust it. That is taught as
-methodology and done in spreadsheets. `axial` is that step, as code.
+Whether any of it works depends on the work around the metric: reading real failures,
+deciding what "good" means for your system, and proving your automated judge agrees
+with your humans before you trust it. The platforms have started to cover that ground.
+The five under [Prior art](#prior-art) each document some way to check a judge against
+labelled examples, and four publish agent skills that cover error analysis. In the
+sources read for them, a person still decides whether the judge is good enough, and
+where an agent skill sets an agreement bar, it is advice to a coding agent. `axial` is
+those steps as code. Its state lands in your repository as plain text, and
+`axial promote` refuses a judge that, on the held-out test split, misses more real
+failures or flags more real passes than the bar in your config allows.
 
 ## Install
 
