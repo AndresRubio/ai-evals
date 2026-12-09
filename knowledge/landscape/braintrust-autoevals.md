@@ -2,7 +2,7 @@
 name: braintrust-autoevals
 description: Braintrust's closed eval platform and autoevals, its open scorer library for heuristic, embedding and LLM-judge scores
 shelf: landscape
-updated: 2026-12-04
+updated: 2026-12-09
 sources:
   - url: https://github.com/braintrustdata/autoevals
     read: 2026-12-02
@@ -112,7 +112,7 @@ This entry's own judgment; no user complaint is sourced. The open part, `autoeva
 
 ## Relation to axial
 
-- **DeepEval / Ragas / autoevals / Evidently**: ship a fixed catalog of pre-named metrics (faithfulness, toxicity, hallucination, relevance…). This is useful, but it *presupposes* your failure modes match their taxonomy. Ragas's RAG metrics won't surface "the agent apologized instead of escalating" as a failure mode; DeepEval's catalog won't surface a domain-specific policy violation unless you already knew to name it.
+`autoevals` ships a catalogue of pre-named scorers. Its README lists LLM-as-a-judge scorers such as Factuality, Moderation, Security and Summarization, RAG scorers such as Faithfulness and Context precision, and heuristic ones such as Levenshtein distance and exact match. This is useful, but it presupposes that your failure modes are among the ones the catalogue names. The README also documents custom evaluation prompts, where you supply the prompt and the scoring yourself. axial starts before a scorer is named: open codes are written in `axial annotate` while reading traces, and `axial taxonomy` proposes failure modes from them.
 
 The Braintrust platform stores traces, runs evals with scorers, and collects human review scores on the same rows. As read on 2026-12-02, its docs have no feature that reports how far a judge agrees with human labels, the step `axial judge` and `axial align` perform. They give the parts to assemble one: a way to run a scorer over labelled examples, advice, and a prompt for Loop, the agent built into Braintrust. The method itself is published outside the docs, as agent skills in Braintrust's `eval-library` repository.
 
@@ -137,3 +137,5 @@ No dependency.
 These older claims changed. Maturity said "release Apr 2026"; that was 0.2.0, and 0.3.0 had been out since 2026-06-09 when the entry was written on 2026-09-17. Where it sits called `autoevals` "local-first"; the README has LLM scorers default to the Braintrust-hosted gateway unless a base URL is set. Where it sits also said the full Braintrust experience requires an account, and now gives what the sources carry on that: both cookbooks read list a Braintrust account among what you need, and the gateway authenticates with a Braintrust API key. What it is called the platform SaaS; the docs index also lists a bring-your-own-cloud deployment, so the word is gone. Biggest complaint has no source and is marked as this entry's own judgment; its claim about plan limits now comes from the human review and playgrounds pages. Not changed: "proprietary" and "closed" for the platform appear in no source read, and rest on the absence of any published licence or source.
 
 2026-12-04: Relation to axial gave no date for `braintrust-discover-agent-failures`, and the [overview entry](landscape-overview.md) says the skill is older than the overview's update of 2026-10-29. The commit list for the skill's first path, `discover-agent-failures`, shows three commits: the skill was added on 2026-07-30 with 20 others, changed on 2026-08-17, and moved to `skills/braintrust-discover-agent-failures` the same day. Only those dates were checked, against the one source dated 2026-12-04. The other sources were not read again. `updated` moves because the body changed.
+
+2026-12-09: Relation to axial still opened with a bullet shared with the [overview](landscape-overview.md), about DeepEval, Ragas, autoevals and Evidently, although the 2026-11-30 note said the paragraph on platforms was now specific to Braintrust. The section's opening bullet was still the shared one. The paragraph that replaces it speaks of `autoevals` alone and names scorers from the README's list of supported evaluation methods. The sentences about Ragas and DeepEval are gone from this entry and remain in the overview. That section of the README was read on 2026-12-09; the README was not read again in full, so its `read` date stays. `updated` moves because the body changed.

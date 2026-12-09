@@ -2,7 +2,7 @@
 name: langfuse
 description: Open-source AI engineering platform for tracing, datasets, evals and annotation queues; MIT since June 2025 except its ee folders
 shelf: landscape
-updated: 2026-12-04
+updated: 2026-12-09
 sources:
   - url: https://langfuse.com/blog/2025-06-04-open-sourcing-langfuse-product
     read: 2026-12-02
@@ -98,6 +98,8 @@ No dependency.
 
 2026-12-02: every source was read again in full on this date and twelve were added, so `updated` moves. Relation to axial gains two things: the error-analysis reference in the agent skill, which the 2026-11-30 check did not read, and the guide's advice to keep comparing a deployed judge with reviewers, which that check read and did not report. Its claims about Score Analytics and the calibration workflow held.
 
-Three older claims changed. Where it sits listed RBAC among the commercial features; the June 2025 announcement names SCIM, audit logs and data retention policies, and no source read mentions RBAC. Maturity said Langfuse was "backed by ClickHouse", where the README says it is part of ClickHouse. Maturity's "Python SDK rewritten (v4, Mar 2026)" was right and had no source; the SDK's README now carries it, and the section adds that v5 is current. Biggest complaint had no source: the self-hosting page now carries the list of components, and the judgment is marked as this entry's own. The description and What it is said "LLM engineering platform", a name the README no longer uses, and the description now mentions the `ee` folders that the MIT licence leaves out.
+Five older passages changed or gained a source. Where it sits listed RBAC among the commercial features; the June 2025 announcement names SCIM, audit logs and data retention policies, and no source read mentions RBAC. Maturity said Langfuse was "backed by ClickHouse", where the README says it is part of ClickHouse. Maturity's "Python SDK rewritten (v4, Mar 2026)" was right and had no source; the SDK's README now carries it, and the section adds that v5 is current. Biggest complaint had no source: the self-hosting page now carries the list of components, and the judgment is marked as this entry's own. The description and What it is said "LLM engineering platform", a name the README no longer uses, and the description now mentions the `ee` folders that the MIT licence leaves out.
 
 2026-12-04: Relation to axial dated its reading of the calibration skill file 2026-11-30. The source list dates the full read of that file 2026-12-02, and the sentence now gives that date. No source was read again for this note. `updated` moves because the body changed.
+
+2026-12-09: the 2026-12-02 note said "Three older claims changed" and then listed five passages. It now counts five, two of which gained a source. No source was read again for this note. `updated` moves because the body changed.
