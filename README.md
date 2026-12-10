@@ -2,18 +2,24 @@
 
 From raw traces to an LLM judge you have actually measured.
 
-Every tool surveyed here assumes you already know your metrics before you open it.
-promptfoo wants an assertion. DeepEval and Ragas ship a catalogue of pre-named metrics.
-Pydantic Evals wants a rubric. Inspect AI will run any dataset, agent or model-graded
-scorer you give it, but the scorer arrives already written; lm-evaluation-harness
-starts from a fixed benchmark whose ground truth is handed to you. The observability
-platforms store traces beautifully and then, almost universally, ask you to write a
-judge prompt and ship it.
+The eval libraries and harnesses surveyed here assume you already know your metrics
+before you open them. promptfoo wants an assertion. DeepEval and Ragas ship a catalogue
+of pre-named metrics. Pydantic Evals wants a rubric. Inspect AI will run any dataset,
+agent or model-graded scorer you give it, but the scorer arrives already written;
+lm-evaluation-harness starts from a fixed benchmark whose ground truth is handed to
+you. The observability platforms store traces beautifully, and they will run a judge
+prompt whether or not anyone has checked it against labels.
 
-None of the tools surveyed help with the part that decides whether any of it works:
-reading real failures, deciding what "good" means for your system, and proving your
-automated judge agrees with your humans before you trust it. That is taught as
-methodology and done in spreadsheets. `axial` is that step, as code.
+Whether any of it works depends on the work around the metric: reading real failures,
+deciding what "good" means for your system, and proving your automated judge agrees
+with your humans before you trust it. The platforms have started to cover that ground.
+The five under [Prior art](#prior-art) each document some way to check a judge against
+labelled examples, and four publish agent skills that cover error analysis. In the
+sources read for them, a person still decides whether the judge is good enough, and
+where an agent skill sets an agreement bar, it is advice to a coding agent. `axial` is
+those steps as code. Its state lands in your repository as plain text, and
+`axial promote` refuses a judge that, on the held-out test split, misses more real
+failures or flags more real passes than the bar in your config allows.
 
 ## Install
 
@@ -417,11 +423,30 @@ Two properties worth understanding before trusting a batch:
 - **lm-evaluation-harness** — foundation-model benchmarking, where the taxonomy is the
   benchmark and is given to you. Different problem.
 - **Langfuse, Opik, LangSmith, Braintrust, Phoenix** — trace storage and judge running;
-  Braintrust itself is closed-source SaaS built around the open `autoevals` scorer
+  Braintrust itself is a closed-source platform built around the open `autoevals` scorer
   library, and Phoenix's server and evals library ship under Elastic License 2.0,
   which isn't OSI-approved, while its client is Apache-2.0.
-  Langfuse and Opik are the ones with side-by-side human annotation queues, the closest
-  any of the five get; none of them scaffold judge/human alignment as a gated step.
+  All five document some way to check a judge against labelled examples. LangSmith's
+  Align Evals reports raw agreement on the examples the prompt was tuned on. Langfuse's
+  Score Analytics shows a confusion matrix and Cohen's kappa for a judge score against
+  a human one, and its agent skill runs a calibration that reports accuracy. Opik's
+  tutorials have an optimizer rewrite the judge's rubric toward human scores, and
+  its agent skill pack has a coding agent report TPR and TNR on a test set scored
+  once.
+  Phoenix's cookbook runs the judge as an experiment against annotated examples, and
+  since 2026-11-25 its repository ships an agent skill that has a coding agent report
+  recall and precision against human labels and score a held-out set once.
+  Braintrust's docs give advice, a prompt for its Loop agent and a way to run a scorer
+  over a dataset of expected verdicts, and its `eval-library` skills have a coding
+  agent report kappa against expert labels. Four of these skill sets also cover
+  error analysis: Langfuse's and Opik's have you review the traces, Phoenix's has the
+  agent write the notes, and Braintrust's has the agent search and cluster traces for a
+  person to triage. As read on 2026-12-02 (LangSmith on 2026-11-25), no source read
+  for the five describes code that refuses a judge below an agreement bar. The
+  skills state bars as advice to the agent, and Opik's withholds a `ship` verdict
+  until a person sets a flag by hand. Outside the skills from Phoenix, Opik and
+  Braintrust, the flows that tune a judge prompt score it on the examples it was
+  tuned on.
 - **EvalGen** (Shankar et al., UIST 2024) — demonstrated the judge-alignment step
   specifically: generate candidate judge prompts, use human grades on a subset to select
   among them, and named criteria drift along the way. A research prototype, not a
