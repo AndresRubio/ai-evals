@@ -425,7 +425,8 @@ Two properties worth understanding before trusting a batch:
 - **Langfuse, Opik, LangSmith, Braintrust, Phoenix** — trace storage and judge running;
   Braintrust itself is a closed-source platform built around the open `autoevals` scorer
   library, and Phoenix's server and evals library ship under Elastic License 2.0,
-  which isn't OSI-approved, while its client is Apache-2.0.
+  which Elastic's own announcement of the licence does not claim is OSI-approved, while
+  its client is Apache-2.0.
   All five document some way to check a judge against labelled examples. LangSmith's
   Align Evals reports raw agreement on the examples the prompt was tuned on. Langfuse's
   Score Analytics shows a confusion matrix and Cohen's kappa for a judge score against

@@ -1,13 +1,15 @@
 ---
 name: arize-phoenix
-description: Arize's OpenTelemetry-based AI observability platform; server and evals library under Elastic License 2.0, client and OTel package Apache-2.0
+description: Arize's AI observability platform; server and evals library under Elastic License 2.0, client Apache-2.0; agent skills cover judge alignment and error analysis
 shelf: landscape
-updated: 2026-12-02
+updated: 2026-12-10
 sources:
   - url: https://github.com/arize-ai/phoenix
     read: 2026-12-02
   - url: https://arize.com/docs/phoenix/self-hosting/license
-    read: 2026-12-02
+    read: 2026-12-10
+  - url: https://www.elastic.co/blog/elastic-license-v2
+    read: 2026-12-10
   - url: https://github.com/Arize-ai/phoenix/issues/9890
     read: 2026-12-02
   - url: https://pypi.org/project/arize-phoenix/
@@ -92,7 +94,7 @@ As of 2026-12-02: very active. The repository has 12,525 stars and was pushed th
 
 ## Biggest complaint
 
-License confusion: people call it open source, but the server and the evals library ship under Elastic License 2.0, which isn't OSI-approved. Arize's licence page still gives Phoenix as a whole as ELv2 and names no package. A request to relicense the client for compatibility with open-source projects (issue #9890) was closed on 2025-11-19, and PyPI now lists `arize-phoenix-client` as Apache-2.0, and `arize-phoenix` and `arize-phoenix-evals` as ELv2.
+This entry's own reading: the licence is easy to misread. Arize's licence page says Phoenix "is released under the Elastic License 2.0 (ELv2)" and also calls it "a fully open-source platform". Elastic's announcement of that licence, dated 2021-02-02, says Elastic is "not claiming that either SSPL or the Elastic License are OSI-approved licenses". It gives the licence "only three high-level limitations", worded for Elastic's own products: a licensee cannot provide the products to others as a managed service, circumvent the licence-key functionality or remove or obscure features protected by licence keys, or remove or obscure any licensing, copyright or other notices. A request to relicense the client for compatibility with open-source projects (issue #9890) was closed on 2025-11-19, and PyPI now lists `arize-phoenix-client` as Apache-2.0, and `arize-phoenix` and `arize-phoenix-evals` as ELv2. Arize's licence page names no package.
 
 ## Relation to axial
 
@@ -119,3 +121,7 @@ No dependency. Code that reads traces out of a running Phoenix server needs only
 2026-12-02: every source was read again in full on this date and eighteen were added, so `updated` moves. The 2026-11-30 note said Phoenix has "no product feature" for judge alignment. Phoenix's repository has carried a `phoenix-judge-alignment` agent skill since 2026-11-25, five days before that check. The check read the docs index, which does not list the skill, and did not read the repository README, which does. Relation to axial now describes the skill, drops "axial differs in three ways", which held only against the tutorials, and adds the `phoenix-error-analysis` skill. It also corrects two details about the TypeScript tutorial: its labels sit in dataset metadata, and its page shows a 1 or 0 per example without stating a rate. It no longer says the readability cookbook "tunes nothing": the notebook behind the page, which was opened and is not a listed source, invites changes to its template. The description called Phoenix a library and now says platform, as What it is does.
 
 Three older claims changed. Core abstraction gave `llm_classify()` as the example; `arize-phoenix-evals` 3.10.0 does not export it, and its README builds evaluators with `create_classifier()`. Where it sits said "with no account required", which no source read states, and now mentions the default telemetry. Maturity carried versions from 2026-11-11. Not changed: Biggest complaint says Elastic License 2.0 "isn't OSI-approved", which no listed source states.
+
+2026-12-10: Biggest complaint said Elastic License 2.0 "isn't OSI-approved", and the 2026-12-02 note recorded that no listed source states it. Elastic's announcement of the licence is now a source, read in full on this date. It says Elastic is not claiming the licence is OSI-approved, which is as far as Biggest complaint now goes, and it lists the three limits the section repeats. The section also opened "License confusion: people call it open source, but the server and the evals library ship under Elastic License 2.0". It named nobody, and its "but" set open source against the licence, which no source read does. It now quotes Arize's licence page, read again in full on this date, for both the licence and the words "fully open-source", and marks the judgment that the licence is easy to misread as this entry's own. The sentence that the licence page gives Phoenix as a whole as ELv2 and names no package is cut to "names no package" and moved to the end of the section, since the opening now quotes the page for the licence. No other source was read again. `updated` moves because the body changed.
+
+The description left out the two agent skills that fill most of Relation to axial. It now names them, and to stay within 160 characters it drops "OpenTelemetry-based" and the OpenTelemetry package, both of which What it is still carries.
