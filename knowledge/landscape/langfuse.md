@@ -1,8 +1,8 @@
 ---
 name: langfuse
-description: Open-source AI engineering platform for tracing, datasets, evals and annotation queues; MIT since June 2025 except its ee folders
+description: Tracing and eval platform, MIT except its ee folders; Score Analytics can compare judge and human scores; agent skill for judge calibration and error analysis
 shelf: landscape
-updated: 2026-12-09
+updated: 2026-12-10
 sources:
   - url: https://langfuse.com/blog/2025-06-04-open-sourcing-langfuse-product
     read: 2026-12-02
@@ -103,3 +103,5 @@ Five older passages changed or gained a source. Where it sits listed RBAC among 
 2026-12-04: Relation to axial dated its reading of the calibration skill file 2026-11-30. The source list dates the full read of that file 2026-12-02, and the sentence now gives that date. No source was read again for this note. `updated` moves because the body changed.
 
 2026-12-09: the 2026-12-02 note said "Three older claims changed" and then listed five passages. It now counts five, two of which gained a source. No source was read again for this note. `updated` moves because the body changed.
+
+2026-12-10: the description left out Score Analytics and the agent skill's judge-calibration and error-analysis references, which fill most of Relation to axial. It now names them. To stay within 160 characters it drops "Open-source AI engineering", "datasets", "annotation queues" and "since June 2025", all of which the body still carries. No source was read again for this note. `updated` moves because the description changed.
