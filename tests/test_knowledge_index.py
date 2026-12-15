@@ -204,6 +204,42 @@ def test_parse_entry_rejects_a_corrections_note_whose_date_is_not_a_calendar_day
     assert found == ["knowledge/landscape/evidently.md: corrections: '2026-11-31' is not an ISO date"]
 
 
+@pytest.mark.parametrize(
+    ("line", "opening"),
+    [
+        ("- 2026-12-04: behind a list marker.", "- 2026-12-04:"),
+        ("1. 2026-12-04: behind a number.", "1. 2026-12-04:"),
+        ("**2026-12-04:** in bold.", "**2026-12-04:"),
+        ("**2026-12-04**: in bold, with the colon outside.", "**2026-12-04**:"),
+        ("  2026-12-04: indented.", "  2026-12-04:"),
+        ("\t2026-12-04: behind a tab.", "\t2026-12-04:"),
+        ("2026-12-04 : a space before the colon.", "2026-12-04 :"),
+    ],
+)
+def test_parse_entry_rejects_a_corrections_line_that_wraps_its_date(tmp_path: Path, line: str, opening: str) -> None:
+    # The date is later than `updated`, so a second violation would show it had been counted.
+    found = violations(tmp_path, "knowledge/landscape/evidently.md", with_corrections(line + "\n"))
+    wanted = f"corrections: a note opens its line with its date and a colon alone; found '{opening}'"
+    assert found == [f"knowledge/landscape/evidently.md: {wanted}"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "2026-12-02: **bold after the colon** is part of the note.",
+        "- a bullet that names the 2026-12-04 reading.",
+        "- 2026-12-04 opens a bullet with no colon after it.",
+        "- a bullet naming 2026-12-04: with a colon further in.",
+        "  see 2026-12-04: an indented line with a date and a colon further in.",
+        "2026-12-04 and 2026-12-05: two readings named before the colon.",
+        "> 2026-12-04: a note quoted from another entry.",
+    ],
+)
+def test_parse_entry_accepts_a_corrections_line_whose_marks_do_not_wrap_a_note_date(tmp_path: Path, line: str) -> None:
+    path = write(tmp_path, "knowledge/landscape/evidently.md", with_corrections(line + "\n"))
+    assert ki.parse_entry(path, tmp_path).updated == date(2026, 12, 2)
+
+
 def test_parse_entry_reports_a_bad_note_date_beside_a_missing_updated(tmp_path: Path) -> None:
     text = with_corrections("2026-11-31: a typo.\n").replace("updated: 2026-12-02\n", "")
     found = violations(tmp_path, "knowledge/landscape/evidently.md", text)

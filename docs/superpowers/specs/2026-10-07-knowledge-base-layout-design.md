@@ -172,8 +172,11 @@ the structure stays constant.
 6. **Relation to axial.** What `axial` takes from it, what it lacks that `axial`
    provides, and the dependency, if any, by extra name.
 7. **Corrections.** Dated notes, newest last. Empty until needed. A note opens its line
-   with its date and a colon, as in `2026-12-04: ...`; the check reads those dates and
-   no other form, and only under a `## Corrections` heading.
+   with its date and a colon, as in `2026-12-04: ...`; the check reads those dates
+   only under a `## Corrections` heading, and refuses a line there where only a list
+   marker, emphasis marks (`*`, `_` or a backtick) or white space stand before the
+   date or between it and the colon. A quoted line, which opens with `>`, is left
+   alone.
 
 ## 3. The index
 
@@ -323,7 +326,8 @@ whether a human gates it, in the form the factory lifecycle takes.
   directory; a two-line or over-long `description`; a non-ISO date; an empty `sources`
   list; a source without `read`; a `read` or an `updated` later than a given day of
   the run; a Corrections note dated later than `updated`; a note whose date is not a
-  calendar day, also beside a missing `updated`. It accepts dates on the day of the run and a newest note dated on
+  calendar day, also beside a missing `updated`; a line under Corrections that wraps
+  its date in a list marker, emphasis or an indent. It accepts dates on the day of the run and a newest note dated on
   `updated`.
 - `load_tree` rejects duplicate names across shelves, a `related` name that does not
   exist, a relative body link to a missing file, an `extra` absent from a given

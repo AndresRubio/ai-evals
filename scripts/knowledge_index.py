@@ -129,14 +129,19 @@ def _check_sources(raw: object, today: date, out: list[str]) -> tuple[Source, ..
 
 CORRECTIONS_HEADING = "## Corrections"
 SECTION_HEADING_RE = re.compile(r"#{1,2} ")
-NOTE_DATE_RE = re.compile(r"(\d{4}-\d{2}-\d{2}):")
+# A line that opens with a date and a colon. `before` and `after` hold the list marker,
+# emphasis or white space that would keep a reader of dated notes from seeing the date.
+NOTE_RE = re.compile(
+    r"(?P<before>(?:[\s*_`+-]|\d+[.)]\s)*)(?P<date>\d{4}-\d{2}-\d{2})(?P<after>[*_`]*\s*):"
+)
 
 
 def _correction_dates(body: str, out: list[str]) -> list[date]:
     """The date that opens each note under `## Corrections`, as in `2026-12-04: ...`.
 
     The section runs to the next heading of its own level or above, so a `###` heading
-    inside it does not end it.
+    inside it does not end it. A line with only a list marker, emphasis marks or white
+    space around the date is a violation, and its date is not counted.
     """
     dates: list[date] = []
     inside = False
@@ -144,13 +149,16 @@ def _correction_dates(body: str, out: list[str]) -> list[date]:
         if SECTION_HEADING_RE.match(line):
             inside = line.rstrip() == CORRECTIONS_HEADING
             continue
-        opening = NOTE_DATE_RE.match(line) if inside else None
-        if opening is None:
+        note = NOTE_RE.match(line) if inside else None
+        if note is None:
+            continue
+        if note["before"] or note["after"]:
+            out.append(f"corrections: a note opens its line with its date and a colon alone; found '{note[0]}'")
             continue
         try:
-            dates.append(date.fromisoformat(opening.group(1)))
+            dates.append(date.fromisoformat(note["date"]))
         except ValueError:
-            out.append(f"corrections: '{opening.group(1)}' is not an ISO date")
+            out.append(f"corrections: '{note['date']}' is not an ISO date")
     return dates
 
 

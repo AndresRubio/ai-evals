@@ -61,7 +61,10 @@ order: What it is, Core abstraction, Where it sits, Maturity, Biggest complaint,
 Relation to axial, Corrections. A heading with nothing to say holds one line.
 Corrections are dated notes, newest last; a corrected claim stays in the file. A note
 opens its line with its date and a colon, as in `2026-12-04: ...`, which is how the
-check finds it: a note behind a list marker, in bold or indented is not read.
+check finds it. The check refuses a line under Corrections where only a list marker,
+emphasis marks (`*`, `_` or a backtick) or white space stand before that date or
+between it and the colon, since the note would otherwise go unread. A quoted line,
+which opens with `>`, is left alone.
 
 ## Commands
 
