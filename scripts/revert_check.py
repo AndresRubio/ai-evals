@@ -3,10 +3,10 @@
     uv run python scripts/revert_check.py <commit> [test id ...] [--guard id]... [--at rev]
 
 In a temporary checkout of the commit, this runs the tests with the change in place, then
-again with the commit's changes under src reversed. The tests are the ones the commit's diff
-adds or changes, unless you name others. Your working tree stays out of it, so an interrupted
-run leaves src as it was, and a later commit that uses the reversed lines cannot make every
-test fail for that reason alone.
+again with the commit's changes under src and scripts reversed. The tests are the ones the
+commit's diff adds or changes, unless you name others. Your working tree stays out of it, so
+an interrupted run leaves your files as they were, and a later commit that uses the reversed
+lines cannot make every test fail for that reason alone.
 
 --guard names one test that may pass with the change reversed, so repeat it for more. --at
 runs in a checkout of a later commit, for tests that arrived after the change.
@@ -32,9 +32,13 @@ import signal
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+
+# Where the code a test can prove lives: the package, and the scripts that have tests.
+SOURCE_DIRS = ("src", "scripts")
+SOURCE_NAMES = " and ".join(SOURCE_DIRS)
 
 HUNK_RE = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 SEVERITY = ["passed", "skipped", "failed"]
@@ -90,8 +94,8 @@ def git(*args: str, cwd: Path | None = None, stdin: str | None = None) -> str:
     return result.stdout.decode("utf-8", "surrogateescape")
 
 
-def diff_tree(commit: str, *options: str, path: str) -> str:
-    return git("diff-tree", "--no-commit-id", "-r", *options, commit, "--", path)
+def diff_tree(commit: str, *options: str, paths: Sequence[str]) -> str:
+    return git("diff-tree", "--no-commit-id", "-r", *options, commit, "--", *paths)
 
 
 def first_line(node: ast.FunctionDef | ast.AsyncFunctionDef) -> int:
@@ -146,14 +150,14 @@ def touched_tests(commit: str) -> tuple[list[str], list[str]]:
     Deleted lines touch nothing."""
     found: list[str] = []
     outside: list[str] = []
-    paths = diff_tree(commit, "-z", "--name-only", "--diff-filter=d", path="tests")
+    paths = diff_tree(commit, "-z", "--name-only", "--diff-filter=d", paths=["tests"])
     for path in filter(None, paths.split("\0")):
         name = Path(path).name
         if not (name.startswith("test_") and name.endswith(".py")):
             outside.append(path)
             continue
         lines: set[int] = set()
-        for start, count in HUNK_RE.findall(diff_tree(commit, "-p", "-U0", path=path)):
+        for start, count in HUNK_RE.findall(diff_tree(commit, "-p", "-U0", paths=[path])):
             lines.update(range(int(start), int(start) + int(count or 1)))
         tests, others = touched_in(path, git("show", f"{commit}:{path}"), lines)
         found += tests
@@ -264,9 +268,9 @@ def check(commit: str, named: list[str], guards: list[str], at: str | None) -> i
         raise CannotCheck(f"{commit} is not a commit") from exc
     if len(parents) > 2:
         raise CannotCheck(f"{commit} is a merge; name one of the commits it brought in")
-    patch = diff_tree(commit, "-p", "--binary", path="src")
+    patch = diff_tree(commit, "-p", "--binary", paths=SOURCE_DIRS)
     if not patch:
-        raise CannotCheck(f"{commit} changes nothing under src")
+        raise CannotCheck(f"{commit} changes nothing under {SOURCE_NAMES}")
     touched, outside = touched_tests(commit)
     tests = named or touched
     if not tests:
@@ -331,7 +335,7 @@ def check(commit: str, named: list[str], guards: list[str], at: str | None) -> i
         elif not any(selects(path, node_id) for path in reverted.not_run):
             did_not_run.append(node_id)
 
-    print(f"Reversed {commit}'s changes under src at {place}.")
+    print(f"Reversed {commit}'s changes under {SOURCE_NAMES} at {place}.")
     section("These fail with the change reversed:", map(with_reason, failed))
     section(
         "These fail only on a missing import or module attribute, which usually shows that a "
