@@ -138,14 +138,14 @@ sources:
 | `name` | Equals the filename stem. Lowercase letters, digits and hyphens. Unique across shelves. |
 | `description` | One line, at most 160 characters, no trailing period. This is the index line, so it must say what the file answers, not what it is about. |
 | `shelf` | One of `methodology`, `procedures`, `landscape`. Equals the parent directory. |
-| `updated` | Date of the last substantive change to the body. Typo fixes do not move it. |
-| `sources` | Non-empty list of `{url, read}`. `read` is the date the whole source was fetched and read in full for the claims this file makes. A cached copy carries the date it was fetched, and a keyword search or a read of one section of a page leaves the date as it was. For a source of many pages, such as a repository or a docs site, the date covers the pages the file's claims rest on, each read in full. A date written in the body, as in `(read 2026-10-07)`, means the same for the pages it names. This meaning holds for dates added or moved from 2026-11-27 on. Nothing records how the older dates were read. |
+| `updated` | Date of the last substantive change to the body. Typo fixes do not move it. A change that adds a dated Corrections note is substantive, even when all it corrects is the description, and moves `updated` to the note's date: the check fails an entry whose newest note is dated later than `updated`. Not later than the day of the run. |
+| `sources` | Non-empty list of `{url, read}`. `read` is the date the whole source was fetched and read in full for the claims this file makes. A cached copy carries the date it was fetched, and a keyword search or a read of one section of a page leaves the date as it was. For a source of many pages, such as a repository or a docs site, the date covers the pages the file's claims rest on, each read in full. A date written in the body, as in `(read 2026-10-07)`, means the same for the pages it names. This meaning holds for dates added or moved from 2026-11-27 on. Nothing records how the older dates were read. Not later than the day of the run, which the check reads in the time zone furthest ahead of UTC (UTC+14), so the date on the author's own calendar always passes and a date passes up to 26 hours before it begins for the author. |
 
 Optional keys:
 
 | Key | Rule |
 |---|---|
-| `related` | List of `name`s of other files. Each must exist. Rendered nowhere; it is for agents following links without parsing prose. |
+| `related` | List of `name`s of other files. Each must exist as a Markdown file on a shelf; a file that fails its own rules still exists, so a link to it is not a second violation. Rendered nowhere; it is for agents following links without parsing prose. |
 | `extra` | Landscape only. The name of the optional-dependency group in `pyproject.toml` through which `axial` depends on this tool. Must exist under `[project.optional-dependencies]`. Absent means `axial` does not depend on the tool. |
 | `license` | Landscape only. The tool's licence as an SPDX identifier or, for closed products, `proprietary`. |
 
@@ -171,7 +171,9 @@ the structure stays constant.
 5. **Biggest complaint.** From practitioners, with a source.
 6. **Relation to axial.** What `axial` takes from it, what it lacks that `axial`
    provides, and the dependency, if any, by extra name.
-7. **Corrections.** Dated notes, newest last. Empty until needed.
+7. **Corrections.** Dated notes, newest last. Empty until needed. A note opens its line
+   with its date and a colon, as in `2026-12-04: ...`; the check reads those dates and
+   no other form, and only under a `## Corrections` heading.
 
 ## 3. The index
 
@@ -206,6 +208,8 @@ between two entries sees their ages without fetching either.
 
 A standalone script, not part of the `axial` package, so the wheel does not ship it.
 It depends only on the standard library and PyYAML, which `axial` already requires.
+It declares that in inline script metadata (PEP 723), so `uv run scripts/knowledge_index.py`
+installs PyYAML alone and does not build the project's environment.
 
 ```
 python scripts/knowledge_index.py            # rewrite llms.txt
@@ -218,6 +222,9 @@ Functions, each testable on a temporary directory:
   schema above, returns a dataclass or raises `KnowledgeError` listing every schema
   violation in that file, unknown keys included. `root` is the repository root, used to
   prefix each message with the file's relative path.
+- `parse_entry`, `load_tree`, `check` and `write_index` take the day of the run as a
+  keyword, `today`, so a test fixes it; left out, it comes from the clock through
+  `day_of_run`.
 - `load_tree(root) -> list[Entry]`: walks `knowledge/`, parses every file, checks
   cross-file rules: unique names, `related` targets exist, relative body links resolve,
   `extra` names exist in `pyproject.toml`, `extra` and `license` appear only on
@@ -314,10 +321,16 @@ whether a human gates it, in the form the factory lifecycle takes.
 - `parse_entry` accepts the example in section 2 and rejects, each in its own test:
   a missing required key; a `name` not matching the stem; a `shelf` not matching the
   directory; a two-line or over-long `description`; a non-ISO date; an empty `sources`
-  list; a source without `read`.
+  list; a source without `read`; a `read` or an `updated` later than a given day of
+  the run; a Corrections note dated later than `updated`; a note whose date is not a
+  calendar day, also beside a missing `updated`. It accepts dates on the day of the run and a newest note dated on
+  `updated`.
 - `load_tree` rejects duplicate names across shelves, a `related` name that does not
   exist, a relative body link to a missing file, an `extra` absent from a given
-  `pyproject.toml`, and a stray file at `knowledge/notes.md`.
+  `pyproject.toml`, and a stray file at `knowledge/notes.md`. A `related` name of an
+  entry that fails its own rules adds no violation.
+- The script's inline metadata lists every module it imports from outside the standard
+  library.
 - `render_index` produces the section 3 output for a three-entry fixture, shelves in
   fixed order, names sorted within a shelf.
 - `check` returns an empty list on a fixture whose `llms.txt` matches and one

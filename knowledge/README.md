@@ -37,7 +37,21 @@ repository or a docs site, the date covers the pages the file's claims rest on, 
 read in full. A date written in the body, as in `(read 2026-10-07)`, means the same for
 the pages it names. This meaning holds for dates added or moved from 2026-11-27 on.
 Nothing records how the older dates were read. The check tests only that `read` is a
-date, so the commit message says how a source was read when it adds or moves one.
+date and not a future one, so the commit message says how a source was read when it adds
+or moves one.
+
+A change that adds a dated Corrections note is substantive, even when all it corrects is
+the description, and it moves `updated` to the note's date. The check fails an entry
+whose newest note is dated later than `updated`. It reads notes only under the heading
+`## Corrections`, so `landscape-overview`, which keeps its corrections in its prose, is
+outside it. Notes dated 2026-11-25 and 2026-11-30 in five entries say `updated` keeps
+its date. They were written before this rule, and each of those entries has a later note
+that moved it.
+
+The check refuses a `read` or `updated` date later than the day of the run. It reads that
+day in the time zone furthest ahead of UTC, which is UTC+14, so the date on your own
+calendar always passes, on a laptop and in CI alike. The cost is that a date passes from
+the moment it begins there, which is up to 26 hours before it begins for the author.
 
 Links between files are relative Markdown links so GitHub renders them. The check
 resolves them.
@@ -45,16 +59,26 @@ resolves them.
 Landscape entries, except `landscape-overview`, have the same seven headings in this
 order: What it is, Core abstraction, Where it sits, Maturity, Biggest complaint,
 Relation to axial, Corrections. A heading with nothing to say holds one line.
-Corrections are dated notes, newest last; a corrected claim stays in the file.
+Corrections are dated notes, newest last; a corrected claim stays in the file. A note
+opens its line with its date and a colon, as in `2026-12-04: ...`, which is how the
+check finds it: a note behind a list marker, in bold or indented is not read.
 
 ## Commands
 
 ```bash
-uv run python scripts/knowledge_index.py            # rewrite llms.txt
-uv run python scripts/knowledge_index.py --check    # validate; CI runs this
+uv run scripts/knowledge_index.py            # rewrite llms.txt
+uv run scripts/knowledge_index.py --check    # validate
 ```
 
-The check reports every violation before exiting and never writes an index for a
-broken tree. The rules above are the reader's version of
+Run this way, with no `python` after `uv run`, uv reads the dependencies the script
+declares at its top and installs PyYAML alone, so a fresh worktree answers without
+building the project's environment. CI and `scripts/check.sh` run the same script as
+`uv run python scripts/knowledge_index.py --check`, inside that environment.
+
+The check reports every violation before exiting and never writes an index for a broken
+tree. A `related` name resolves against every Markdown file on the shelves, so an entry
+that fails its own rules is reported once and the entries that link to it are not.
+
+The rules above are the reader's version of
 [`docs/superpowers/specs/2026-10-07-knowledge-base-layout-design.md`](../docs/superpowers/specs/2026-10-07-knowledge-base-layout-design.md);
 when the schema changes, both change in the same commit.

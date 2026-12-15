@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pyyaml>=6.0"]
+# ///
 """Build and check the knowledge base index.
 
     python scripts/knowledge_index.py            # rewrite llms.txt
@@ -6,6 +10,9 @@
 The tree under knowledge/ is the source of truth. llms.txt is generated from each
 file's frontmatter. Every violation is collected before exiting so one run shows the
 whole list, and a broken tree never produces an index.
+
+`uv run scripts/knowledge_index.py` reads the inline script metadata at the top of this
+file, installs PyYAML alone and leaves the project's environment unbuilt.
 """
 
 from __future__ import annotations
@@ -15,7 +22,7 @@ import re
 import sys
 import tomllib
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, TypeGuard
 
@@ -80,7 +87,23 @@ def _is_date(value: object) -> TypeGuard[date]:
     return isinstance(value, date) and not isinstance(value, datetime)
 
 
-def _check_sources(raw: object, out: list[str]) -> tuple[Source, ...]:
+# The time zone furthest ahead of UTC. A day that has begun there has begun for someone, so
+# the day of the run is read on that clock: nobody's own today is refused, and a laptop and
+# CI give the same answer at the same moment. The price is that a date passes from the
+# moment it begins there, up to 26 hours before it begins for an author at UTC-12.
+FURTHEST_AHEAD = timezone(timedelta(hours=14))
+
+
+def day_of_run(moment: datetime) -> date:
+    """The calendar day at `moment`, an aware datetime, where the day begins first."""
+    return moment.astimezone(FURTHEST_AHEAD).date()
+
+
+def _future(value: date, today: date) -> str:
+    return f"{value} is later than the day of the run, {today} (UTC+14)"
+
+
+def _check_sources(raw: object, today: date, out: list[str]) -> tuple[Source, ...]:
     if not isinstance(raw, list) or not raw:
         out.append("sources: must list at least one source")
         return ()
@@ -97,13 +120,57 @@ def _check_sources(raw: object, out: list[str]) -> tuple[Source, ...]:
             out.append(f"sources[{i}].read: missing")
         elif not _is_date(read):
             out.append(f"sources[{i}].read: not an ISO date")
+        elif read > today:
+            out.append(f"sources[{i}].read: {_future(read, today)}")
         if isinstance(url, str) and url and _is_date(read):
             sources.append(Source(url, read))
     return tuple(sources)
 
 
-def parse_entry(path: Path, root: Path) -> Entry:
-    """Parse one knowledge file. `root` is the repository root, used for messages."""
+CORRECTIONS_HEADING = "## Corrections"
+SECTION_HEADING_RE = re.compile(r"#{1,2} ")
+NOTE_DATE_RE = re.compile(r"(\d{4}-\d{2}-\d{2}):")
+
+
+def _correction_dates(body: str, out: list[str]) -> list[date]:
+    """The date that opens each note under `## Corrections`, as in `2026-12-04: ...`.
+
+    The section runs to the next heading of its own level or above, so a `###` heading
+    inside it does not end it.
+    """
+    dates: list[date] = []
+    inside = False
+    for line in body.splitlines():
+        if SECTION_HEADING_RE.match(line):
+            inside = line.rstrip() == CORRECTIONS_HEADING
+            continue
+        opening = NOTE_DATE_RE.match(line) if inside else None
+        if opening is None:
+            continue
+        try:
+            dates.append(date.fromisoformat(opening.group(1)))
+        except ValueError:
+            out.append(f"corrections: '{opening.group(1)}' is not an ISO date")
+    return dates
+
+
+def _check_updated(updated: date, notes: list[date], today: date, out: list[str]) -> None:
+    """`updated` is no later than the day of the run and no earlier than the newest note."""
+    if updated > today:
+        out.append(f"updated: {_future(updated, today)}")
+    newest = max(notes, default=None)
+    if newest is not None and newest > updated:
+        out.append(f"updated: {updated} is earlier than the newest Corrections note, {newest}")
+
+
+def parse_entry(path: Path, root: Path, *, today: date | None = None) -> Entry:
+    """Parse one knowledge file. `root` is the repository root, used for messages.
+
+    `today` is the day of the run, which no `read` or `updated` date may pass. It is
+    read from the clock when not given.
+    """
+    if today is None:
+        today = day_of_run(datetime.now(UTC))
     rel = path.relative_to(root).as_posix()
     problems: list[str] = []
     try:
@@ -153,11 +220,14 @@ def parse_entry(path: Path, root: Path) -> Entry:
     elif "shelf" in data:
         problems.append("shelf: must be a string")
 
+    notes = _correction_dates(body, problems)
     updated = data.get("updated")
-    if "updated" in data and not _is_date(updated):
+    if _is_date(updated):
+        _check_updated(updated, notes, today, problems)
+    elif "updated" in data:
         problems.append("updated: not an ISO date")
 
-    sources = _check_sources(data["sources"], problems) if "sources" in data else ()
+    sources = _check_sources(data["sources"], today, problems) if "sources" in data else ()
 
     related_raw = data.get("related", [])
     if not isinstance(related_raw, list) or not all(isinstance(r, str) for r in related_raw):
@@ -242,12 +312,15 @@ def _link_violations(entry: Entry, root: Path) -> list[str]:
     return problems
 
 
-def load_tree(root: Path) -> list[Entry]:
+def load_tree(root: Path, *, today: date | None = None) -> list[Entry]:
     """Parse every file under root/knowledge and apply the cross-file rules.
 
     Raises KnowledgeError with every violation found; returns entries sorted by
-    shelf order then name.
+    shelf order then name. `today` is the day of the run, read from the clock once
+    when not given.
     """
+    if today is None:
+        today = day_of_run(datetime.now(UTC))
     knowledge = root / KNOWLEDGE_DIR
     if not knowledge.is_dir():
         raise KnowledgeError([f"{KNOWLEDGE_DIR}: directory does not exist"])
@@ -256,7 +329,7 @@ def load_tree(root: Path) -> list[Entry]:
     entries: list[Entry] = []
     for path in files:
         try:
-            entries.append(parse_entry(path, root))
+            entries.append(parse_entry(path, root, today=today))
         except KnowledgeError as exc:
             problems.extend(exc.violations)
 
@@ -269,11 +342,14 @@ def load_tree(root: Path) -> list[Entry]:
         else:
             by_name[entry.name] = entry
 
+    # A name is its file's stem, so the files found say which names exist. An entry that
+    # failed its own rules above still exists, and a link to it is not a second error.
+    names = {path.stem for path in files}
     extras = _optional_extras(root / "pyproject.toml")
     for entry in entries:
         rel = entry.path.relative_to(root).as_posix()
         for name in entry.related:
-            if name not in by_name:
+            if name not in names:
                 problems.append(f"{rel}: related: no entry named '{name}'")
         if entry.extra is not None:
             if entry.shelf != "landscape":
@@ -317,16 +393,16 @@ def render_index(entries: list[Entry]) -> str:
     return "".join(parts)
 
 
-def _render_or_violations(root: Path) -> tuple[str | None, list[str]]:
+def _render_or_violations(root: Path, today: date | None) -> tuple[str | None, list[str]]:
     try:
-        return render_index(load_tree(root)), []
+        return render_index(load_tree(root, today=today)), []
     except KnowledgeError as exc:
         return None, exc.violations
 
 
-def check(root: Path) -> list[str]:
+def check(root: Path, *, today: date | None = None) -> list[str]:
     """Every violation in the tree, or the one line saying the index is stale or missing."""
-    rendered, problems = _render_or_violations(root)
+    rendered, problems = _render_or_violations(root, today)
     if rendered is None:
         return problems
     index = root / INDEX_NAME
@@ -337,9 +413,9 @@ def check(root: Path) -> list[str]:
     return []
 
 
-def write_index(root: Path) -> list[str]:
+def write_index(root: Path, *, today: date | None = None) -> list[str]:
     """Rewrite llms.txt, or return the violations and leave it untouched."""
-    rendered, problems = _render_or_violations(root)
+    rendered, problems = _render_or_violations(root, today)
     if rendered is None:
         return problems
     (root / INDEX_NAME).write_bytes(rendered.encode("utf-8"))
