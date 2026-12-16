@@ -79,6 +79,7 @@ def violations(root: Path, rel: str, text: str) -> list[str]:
         (lambda s: s.replace("sources:\n  - url: https://docs.evidentlyai.com/llms.txt\n    read: 2026-10-07\n", "sources: []\n"), "sources: must list at least one source"),
         (lambda s: s.replace("    read: 2026-10-07\n", ""), "sources[0].read: missing"),
         (lambda s: s.replace("read: 2026-10-07", "read: 9999-12-31"), "sources[0].read: 9999-12-31 is later than the day of the run, "),
+        (lambda s: s.replace("updated: 2026-10-07", "updated: 9999-12-31"), "updated: 9999-12-31 is later than the day of the run, "),
         (lambda s: s.replace("license: Apache-2.0\n", "license: 3\n"), "license: must be a string"),
         (lambda s: s.replace("related: [landscape-overview]\n", "related: landscape-overview\n"), "related: must be a list of names"),
         (lambda s: s.replace("license: Apache-2.0\n", "license: Apache-2.0\nfoo: bar\n"), "foo: unknown key"),
