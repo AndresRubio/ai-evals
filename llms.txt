@@ -24,7 +24,7 @@
 ## landscape
 
 - [anthropic-cookbook](knowledge/landscape/anthropic-cookbook.md): Anthropic's eval notebooks and guidance, rubrics and Claude as judge; recipes to copy, nothing to install (2026-09-17)
-- [arize-phoenix](knowledge/landscape/arize-phoenix.md): Arize's OpenTelemetry-based AI observability platform; server and evals library under Elastic License 2.0, client and OTel package Apache-2.0 (2026-12-02)
+- [arize-phoenix](knowledge/landscape/arize-phoenix.md): Arize's AI observability platform; server and evals library under Elastic License 2.0, client Apache-2.0; agent skills cover judge alignment and error analysis (2026-12-10)
 - [braintrust-autoevals](knowledge/landscape/braintrust-autoevals.md): Braintrust's closed eval platform and autoevals, its open scorer library for heuristic, embedding and LLM-judge scores (2026-12-09)
 - [deepeval](knowledge/landscape/deepeval.md): Pytest-style LLM eval library with 60+ built-in metrics and a paid Confident AI dashboard above it (2026-09-17)
 - [dspy](knowledge/landscape/dspy.md): Stanford's framework that treats an eval metric as the optimisation objective for prompts and few-shots (2026-09-17)
@@ -36,7 +36,7 @@
 - [helm](knowledge/landscape/helm.md): Stanford CRFM's holistic foundation-model benchmark framework, in maintenance mode since June 2026 (2026-11-17)
 - [inspect-ai](knowledge/landscape/inspect-ai.md): UK AISI's open harness for model and agent evals, with datasets, solvers, scorers, sandboxed agents and a local log viewer (2026-10-07)
 - [landscape-overview](knowledge/landscape/landscape-overview.md): Two families of eval tools, benchmarking and application evals, and why none closes the error-analysis-first gap (2026-12-04)
-- [langfuse](knowledge/landscape/langfuse.md): Open-source AI engineering platform for tracing, datasets, evals and annotation queues; MIT since June 2025 except its ee folders (2026-12-09)
+- [langfuse](knowledge/landscape/langfuse.md): Tracing and eval platform, MIT except its ee folders; Score Analytics can compare judge and human scores; agent skill for judge calibration and error analysis (2026-12-10)
 - [langsmith](knowledge/landscape/langsmith.md): LangChain's closed tracing and eval platform; Align Evals scores a judge against human labels, and Engine clusters trace failures into issues (2026-12-04)
 - [lm-evaluation-harness](knowledge/landscape/lm-evaluation-harness.md): EleutherAI's standard harness for reproducible few-shot benchmark evaluation of foundation models (2026-11-17)
 - [openai-evals](knowledge/landscape/openai-evals.md): OpenAI's slowing open-source eval registry and the hosted Evals API its docs now steer users to (2026-09-17)
