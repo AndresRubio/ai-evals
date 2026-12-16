@@ -183,6 +183,60 @@ def test_a_test_that_fails_with_the_change_reversed_passes_the_check(repo: Repo)
     assert listed_under(result, FAILS) == [REFUSAL]
 
 
+TOOL_TESTS = """import importlib.util
+from pathlib import Path
+
+_spec = importlib.util.spec_from_file_location(
+    "tool", Path(__file__).resolve().parents[1] / "scripts" / "tool.py"
+)
+tool = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(tool)
+
+
+def test_tool_older_one():
+    assert tool.accepts("x")
+"""
+
+TOOL_REFUSAL_TEST = """
+
+def test_tool_refuses_empty():
+    assert not tool.accepts("")
+"""
+
+TOOL_REFUSAL = "tests/test_tool.py::test_tool_refuses_empty"
+
+
+def add_a_script_with_a_test(repo: Repo) -> None:
+    repo.write("scripts/tool.py", BASE_SOURCE)
+    repo.write("tests/test_tool.py", TOOL_TESTS)
+    repo.commit("a script and its test")
+
+
+def test_a_change_under_scripts_is_reversed(repo: Repo) -> None:
+    add_a_script_with_a_test(repo)
+    repo.write("scripts/tool.py", CHANGED_SOURCE)
+    repo.append("tests/test_tool.py", TOOL_REFUSAL_TEST)
+    commit = repo.commit("the script refuses an empty text")
+
+    result = repo.revert_check(commit)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert listed_under(result, FAILS) == [TOOL_REFUSAL]
+    assert f"Reversed {commit}'s changes under src and scripts at {commit}." in result.stdout
+
+
+def test_a_commit_that_changes_src_and_scripts_has_both_reversed(repo: Repo) -> None:
+    add_a_script_with_a_test(repo)
+    repo.write("scripts/tool.py", CHANGED_SOURCE)
+    repo.append("tests/test_tool.py", TOOL_REFUSAL_TEST)
+    commit = commit_a_refusal(repo, REFUSAL_TEST)
+
+    result = repo.revert_check(commit)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert listed_under(result, FAILS) == [REFUSAL, TOOL_REFUSAL]
+
+
 def test_what_each_test_failed_on_is_shown(repo: Repo) -> None:
     commit = commit_a_refusal(repo, REFUSAL_TEST)
 
@@ -1319,7 +1373,7 @@ def test_a_commit_with_nothing_to_reverse_is_refused(repo: Repo) -> None:
     result = repo.revert_check(commit)
 
     assert result.returncode == 2
-    assert "changes nothing under src" in result.stderr
+    assert "changes nothing under src and scripts" in result.stderr
 
 
 def test_a_merge_commit_is_refused(repo: Repo) -> None:
