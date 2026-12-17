@@ -8,7 +8,10 @@ Verifying the change means running that script against the tree and against copi
 the tree you broke on purpose.
 
 1. Check the tree: `uv run scripts/knowledge_index.py --check`. The step is done when
-   the command exits 0 and prints nothing. On `llms.txt: stale`, run it once without
+   the command exits 0 with nothing on stdout. Whenever uv has to set up the script's
+   environment it prints a line of its own on stderr, such as
+   `Installed 1 package in 2ms`, so read the exit code and stdout: the script prints
+   each violation on stdout and then exits 1. On `llms.txt: stale`, run it once without
    `--check`, confirm the diff of `llms.txt` shows only the lines your change accounts
    for, and check again.
 
