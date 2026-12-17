@@ -210,6 +210,10 @@ def test_parse_entry_rejects_a_corrections_note_whose_date_is_not_a_calendar_day
     [
         ("- 2026-12-04: behind a list marker.", "- 2026-12-04:"),
         ("1. 2026-12-04: behind a number.", "1. 2026-12-04:"),
+        ("1) 2026-12-04: behind a number with a bracket.", "1) 2026-12-04:"),
+        ("+ 2026-12-04: behind a plus sign.", "+ 2026-12-04:"),
+        ("_2026-12-04_: in underscores.", "_2026-12-04_:"),
+        ("`2026-12-04`: in backticks.", "`2026-12-04`:"),
         ("**2026-12-04:** in bold.", "**2026-12-04:"),
         ("**2026-12-04**: in bold, with the colon outside.", "**2026-12-04**:"),
         ("  2026-12-04: indented.", "  2026-12-04:"),
