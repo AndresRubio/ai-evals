@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Run every check CI runs (.github/workflows/ci.yml), for a branch that has not been
-# pushed. The Python 3.13 tests get their own environment, .venv-3.13, so .venv stays
-# on 3.14. Every step runs even after one fails, and the failed ones are listed last.
+# Run every check the project has. CI (.github/workflows/ci.yml) runs this script, and so
+# does anyone with a branch that has not been pushed. The Python 3.13 tests get their own
+# environment, .venv-3.13, so .venv stays on 3.14. Every step runs even after one fails, and
+# the failed ones are listed last.
 #
 # A pass is recorded against the hash of the working tree, in the clone's git directory,
 # so .githooks/pre-push can refuse a commit whose tree never passed. A second run on a tree

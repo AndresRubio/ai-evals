@@ -252,6 +252,31 @@ def test_the_clipping_note_names_the_side_the_rates_were_clipped_to(
     assert len(notes) == 1 and wording in notes[0]
 
 
+def test_the_messages_of_a_ceiling_and_a_baseline_come_in_order(store: Store):
+    """Every section of the report at once, so a reordering or a dropped line shows."""
+    # The set-aside traces come last, so both batches set aside the same inputs.
+    measure(store, "base", flags(20, 400) + ["GARBLED"] * 100)
+    measure(store, "cand", flags(40, 400) + ["GARBLED"] * 100)
+    result = run(store, "cand", baseline_batch="base", max_rate=0.5)
+    starts = [
+        "merged v1 on cand:",
+        "  (judge exact:",
+        f"note: {set_aside_note(store, 'cand')}",
+        "within the ceiling",
+        "baseline merged v1 on base:",
+        "baseline (judge exact:",
+        f"baseline note: {set_aside_note(store, 'base')}",
+        "paired on ",
+        "difference vs base:",
+        "REGRESSION",
+        "note: a rate above is clipped to 0",
+    ]
+    assert len(result.messages) == len(starts), result.messages
+    for message, start in zip(result.messages, starts, strict=True):
+        assert message.startswith(start), result.messages
+    assert not result.passed
+
+
 # --- a judge too close to chance for an interval -------------------------------------
 
 # Lowered so a judge at test J = 10/20 + 11/20 - 1 = 0.05 can be promoted at all: about

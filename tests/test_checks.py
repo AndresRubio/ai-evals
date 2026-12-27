@@ -9,6 +9,7 @@ from axial.judge.checks import (
     ci_half_width,
     cost_usd,
     slice_alignment,
+    total_cost,
     verbosity_bias,
 )
 from axial.judge.spec import JudgeSpec
@@ -131,3 +132,17 @@ def test_an_unknown_adapter_is_rejected(tmp_path: Path):
     path.write_text("")
     with pytest.raises(ValueError, match="no adapter"):
         ingest(path, adapter="nope")
+
+
+def test_total_cost_keeps_unknown_rows_out_of_the_sum_and_names_unpriced_models():
+    usage = {"input_tokens": 1_000_000, "output_tokens": 0}
+    total = total_cost(
+        [
+            {"model": "claude-opus-5", "usage": usage},
+            {"model": "some-local-model", "usage": usage},
+            {"model": "claude-opus-5", "usage": {}},
+        ]
+    )
+    assert total.known == pytest.approx(5.0)
+    assert total.unknown_rows == 2
+    assert total.unpriced_models == {"some-local-model"}
