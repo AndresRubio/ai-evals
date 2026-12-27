@@ -27,7 +27,7 @@ from axial.core.model import LiteLLMModel, is_decision_model, require_text_model
 from axial.core.reviews import all_reviews, create_session, read_session, refuse_existing_session
 from axial.core.store import Store, validate_name
 from axial.core.traces import ingest as do_ingest
-from axial.errors import AxialError, MalformedFile, validation_message
+from axial.errors import AxialError, MalformedFile, first_line, validation_message
 from axial.judge.alignment import (
     alignment_from_verdicts,
     disagreement_counts,
@@ -85,7 +85,7 @@ def _one_line(exc: Exception) -> str:
     """`exc`'s message cut to one line, for a refusal that has to stay one line."""
     if isinstance(exc, ValidationError):
         return validation_message(exc)
-    return (str(exc).splitlines() or [""])[0]
+    return first_line(exc)
 
 
 def _config(store: Store) -> Config:
@@ -640,7 +640,7 @@ def checks(
     repo: str = RepoOption,
 ) -> None:
     """Slice breakdown, verbosity-bias correlation, cost, and the noise floor for this set."""
-    from axial.judge.checks import ci_half_width, cost_usd, slice_alignment, verbosity_bias
+    from axial.judge.checks import ci_half_width, slice_alignment, total_cost, verbosity_bias
 
     store = Store(repo)
     try:
@@ -662,33 +662,15 @@ def checks(
         else "verbosity bias: n/a (verdicts are all the same)"
     )
 
-    # Cost from each row's own recorded model and usage -- never a flat assumed
-    # rate. A row is reported as unknown, not folded into the total as zero,
-    # for either of two reasons: its model has no entry in checks.PRICES, or
-    # (invariant 9) it carries no usage at all -- a runner bug or a provider
-    # that omitted it, not a genuinely free call. Both are exactly the
-    # shortcut that can make a cost comparison come out backwards.
-    known_cost = 0.0
-    unknown_rows = 0
-    unpriced_models: set[str] = set()
-    for row in rows:
-        usage = row.get("usage", {})
-        model_name = str(row.get("model", "unknown"))
-        priced = cost_usd(usage, model_name)
-        if priced is None:
-            unknown_rows += 1
-            if usage:
-                # Usage was recorded; it's the model's price that's missing.
-                unpriced_models.add(model_name)
-        else:
-            known_cost += priced
+    cost = total_cost(rows)
     # The line names the split: the cost of one split is easily read as the whole run's.
     label = f"cost of the {split_name} split"
-    if unknown_rows:
-        detail = f"; unpriced model(s): {', '.join(sorted(unpriced_models))}" if unpriced_models else ""
-        typer.echo(f"{label}: ${known_cost:.4f} known, {unknown_rows} row(s) unknown{detail}")
+    if cost.unknown_rows:
+        unpriced = ", ".join(sorted(cost.unpriced_models))
+        detail = f"; unpriced model(s): {unpriced}" if unpriced else ""
+        typer.echo(f"{label}: ${cost.known:.4f} known, {cost.unknown_rows} row(s) unknown{detail}")
     else:
-        typer.echo(f"{label}: ${known_cost:.4f}")
+        typer.echo(f"{label}: ${cost.known:.4f}")
 
     if key:
         for value, result in sorted(slice_alignment(verdicts, traces, key, split=split_name).items()):

@@ -29,6 +29,11 @@ class MalformedFile(ValueError):
         self.detail = detail
 
 
+def first_line(exc: Exception) -> str:
+    """`exc`'s message cut to its first line, empty when it has none."""
+    return (str(exc).splitlines() or [""])[0]
+
+
 def validation_message(exc: ValidationError) -> str:
     """Pydantic's first complaint in one line: the field, what is wrong, the type it got.
 

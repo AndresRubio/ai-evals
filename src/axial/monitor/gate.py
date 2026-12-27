@@ -91,10 +91,10 @@ def gate(
     messages: list[str] = []
     passed = True
 
-    failure_rate = sum(candidate) / len(candidate) if candidate else 0.0
+    failure_rate = sum(candidate) / len(candidate)
     messages.append(f"{mode} v{version}: failure rate {failure_rate:.3f} over {len(candidate)} traces")
 
-    if candidate and failure_rate == 0.0:
+    if failure_rate == 0.0:
         messages.append(SATURATION_WARNING)
 
     if baseline_version is not None:
@@ -124,17 +124,19 @@ def gate(
             f"delta vs v{baseline_version}: {delta:+.3f} failure rate "
             f"(95% CI [{low:+.3f}, {high:+.3f}])"
         )
-        if low > 0:
-            passed = False
-            messages.append(
-                "REGRESSION: the failure rate rose and the confidence interval excludes zero"
-            )
-        elif high < 0:
-            messages.append("improvement: the failure rate fell and the interval excludes zero")
-        else:
-            messages.append("no change detectable above the noise floor")
+        passed, decision = _change_decision(low, high)
+        messages.append(decision)
 
     return GateResult(passed=passed, messages=messages)
+
+
+def _change_decision(low: float, high: float) -> tuple[bool, str]:
+    """What the interval of a failure-rate difference says, and whether the gate passes it."""
+    if low > 0:
+        return False, "REGRESSION: the failure rate rose and the confidence interval excludes zero"
+    if high < 0:
+        return True, "improvement: the failure rate fell and the interval excludes zero"
+    return True, "no change detectable above the noise floor"
 
 
 def _repeated_ids(rows: list[dict[str, Any]]) -> list[str]:
@@ -228,6 +230,139 @@ def _load_fresh(
     return recomputed, rows
 
 
+def _set_aside_messages(measurement: Measurement, label: str) -> list[str]:
+    """The note `measure` printed about set-aside traces, if it printed one.
+
+    A warning only: set-aside traces never change a decision. They can hide a regression
+    (the pairs shrink to the traces that were graded), so the reader sees it here too.
+    """
+    note = set_aside_note(measurement.n_set_aside, measurement.n_traces)
+    return [f"{label}: {note}"] if note else []
+
+
+def _ceiling_decision(candidate: Measurement, max_rate: float) -> tuple[bool, str]:
+    """Whether the corrected rate's whole interval is at most `max_rate`."""
+    assert candidate.rate is not None  # _load_fresh refuses a batch with no rate
+    interval = candidate.rate.interval
+    if interval is None:
+        return False, (
+            "FAIL: the corrected rate has no interval (the judge is too close to chance "
+            "on its test split), so --max-rate cannot be checked"
+        )
+    if interval[1] > max_rate:
+        return False, (
+            f"ABOVE CEILING: the 95% interval's upper end, {interval[1]:.3f}, is above "
+            f"--max-rate {max_rate:g}"
+        )
+    return True, (
+        f"within the ceiling: the 95% interval's upper end, {interval[1]:.3f}, is at "
+        f"most --max-rate {max_rate:g}"
+    )
+
+
+def _clipping_messages(candidate: Measurement, baseline: Measurement) -> list[str]:
+    """Why the difference can disagree with the two rates shown, when one was clipped."""
+    assert candidate.rate is not None and baseline.rate is not None
+    clipped = {candidate.rate.clipped, baseline.rate.clipped} - {None}
+    if clipped == {"low", "high"}:
+        return [
+            (
+                "note: one rate above is clipped to 0 and the other to 1 for display; the "
+                "difference was computed before clipping, so it can differ from the gap "
+                "between the rates shown"
+            )
+        ]
+    if not clipped:
+        return []
+    bound = 0 if clipped == {"low"} else 1
+    return [
+        (
+            f"note: a rate above is clipped to {bound} for display; the difference was "
+            f"computed before clipping, so it can be non-zero while both rates show {bound:.3f}"
+        )
+    ]
+
+
+def _difference_result(
+    baseline: Measurement,
+    baseline_rows: list[dict[str, Any]],
+    candidate: Measurement,
+    candidate_rows: list[dict[str, Any]],
+    *,
+    draws: int,
+    seed: int,
+) -> GateResult:
+    """The corrected difference between two batches, and the decision on it.
+
+    Paired by input where the batches share inputs, unpaired otherwise.
+    """
+    pairing = pair_batches(baseline_rows, candidate_rows)
+    if pairing.paired:
+        difference = corrected_difference_paired(
+            candidate.test_matrix, pairing.cells, draws=draws, seed=seed
+        )
+    else:
+        difference = corrected_difference_unpaired(
+            candidate.test_matrix,
+            (baseline.flagged, baseline.n_graded),
+            (candidate.flagged, candidate.n_graded),
+            draws=draws,
+            seed=seed,
+        )
+    if difference.interval is None:
+        return GateResult(
+            passed=False,
+            messages=[
+                pairing.describe(),
+                (
+                    f"FAIL: the difference vs {baseline.batch} has no interval (the judge is "
+                    "too close to chance on its test split), so no regression check is possible"
+                ),
+            ],
+        )
+    low, high = difference.interval
+    passed, decision = _change_decision(low, high)
+    return GateResult(
+        passed=passed,
+        messages=[
+            pairing.describe(),
+            (
+                f"difference vs {baseline.batch}: {difference.point:+.3f} corrected failure "
+                f"rate (95% CI [{low:+.3f}, {high:+.3f}])"
+            ),
+            decision,
+        ],
+    )
+
+
+def _compare_batches(
+    store: Store,
+    mode: str,
+    baseline_batch: str,
+    candidate: Measurement,
+    candidate_rows: list[dict[str, Any]],
+    *,
+    draws: int,
+    seed: int,
+) -> GateResult:
+    """Load the baseline batch and gate the candidate on its difference from it."""
+    baseline, baseline_rows = _load_fresh(store, mode, baseline_batch)
+    if baseline.judge_version != candidate.judge_version:
+        raise InvariantViolation(
+            f"batch {baseline_batch!r} was measured by {mode} v{baseline.judge_version} "
+            f"and {candidate.batch!r} by v{candidate.judge_version}; their difference would "
+            "mix a judge change with a system change. Measure both with the same judge."
+        )
+    difference = _difference_result(
+        baseline, baseline_rows, candidate, candidate_rows, draws=draws, seed=seed
+    )
+    messages = [f"baseline {line.strip()}" for line in summary_lines(baseline)]
+    messages += _set_aside_messages(baseline, "baseline note")
+    messages += difference.messages
+    messages += _clipping_messages(candidate, baseline)
+    return GateResult(passed=difference.passed, messages=messages)
+
+
 def gate_batches(
     store: Store,
     mode: str,
@@ -247,101 +382,21 @@ def gate_batches(
             "itself can never regress, so name the batch to compare against"
         )
     candidate, candidate_rows = _load_fresh(store, mode, batch)
-    assert candidate.rate is not None  # _load_fresh refuses a batch with no rate
-    messages = summary_lines(candidate)
-    # A warning only: set-aside traces never change the decision below. They can hide
-    # a regression (the pairs shrink to the traces that were graded), so the reader sees
-    # the note `measure` printed.
-    candidate_note = set_aside_note(candidate.n_set_aside, candidate.n_traces)
-    if candidate_note:
-        messages.append(f"note: {candidate_note}")
+    messages = summary_lines(candidate) + _set_aside_messages(candidate, "note")
     passed = True
 
     if candidate.flagged == 0:
         messages.append(SATURATION_WARNING)
 
     if max_rate is not None:
-        interval = candidate.rate.interval
-        if interval is None:
-            passed = False
-            messages.append(
-                "FAIL: the corrected rate has no interval (the judge is too close to chance "
-                "on its test split), so --max-rate cannot be checked"
-            )
-        elif interval[1] > max_rate:
-            passed = False
-            messages.append(
-                f"ABOVE CEILING: the 95% interval's upper end, {interval[1]:.3f}, is above "
-                f"--max-rate {max_rate:g}"
-            )
-        else:
-            messages.append(
-                f"within the ceiling: the 95% interval's upper end, {interval[1]:.3f}, is at "
-                f"most --max-rate {max_rate:g}"
-            )
+        passed, decision = _ceiling_decision(candidate, max_rate)
+        messages.append(decision)
 
     if baseline_batch is not None:
-        baseline, baseline_rows = _load_fresh(store, mode, baseline_batch)
-        assert baseline.rate is not None
-        if baseline.judge_version != candidate.judge_version:
-            raise InvariantViolation(
-                f"batch {baseline_batch!r} was measured by {mode} v{baseline.judge_version} "
-                f"and {batch!r} by v{candidate.judge_version}; their difference would mix a "
-                "judge change with a system change. Measure both with the same judge."
-            )
-        messages += [f"baseline {line.strip()}" for line in summary_lines(baseline)]
-        baseline_note = set_aside_note(baseline.n_set_aside, baseline.n_traces)
-        if baseline_note:
-            messages.append(f"baseline note: {baseline_note}")
-        pairing = pair_batches(baseline_rows, candidate_rows)
-        messages.append(pairing.describe())
-        if pairing.paired:
-            difference = corrected_difference_paired(
-                candidate.test_matrix, pairing.cells, draws=draws, seed=seed
-            )
-        else:
-            difference = corrected_difference_unpaired(
-                candidate.test_matrix,
-                (baseline.flagged, baseline.n_graded),
-                (candidate.flagged, candidate.n_graded),
-                draws=draws,
-                seed=seed,
-            )
-        if difference.interval is None:
-            passed = False
-            messages.append(
-                f"FAIL: the difference vs {baseline_batch} has no interval (the judge is too "
-                "close to chance on its test split), so no regression check is possible"
-            )
-        else:
-            low, high = difference.interval
-            messages.append(
-                f"difference vs {baseline_batch}: {difference.point:+.3f} corrected failure "
-                f"rate (95% CI [{low:+.3f}, {high:+.3f}])"
-            )
-            if low > 0:
-                passed = False
-                messages.append(
-                    "REGRESSION: the failure rate rose and the confidence interval excludes zero"
-                )
-            elif high < 0:
-                messages.append(
-                    "improvement: the failure rate fell and the interval excludes zero"
-                )
-            else:
-                messages.append("no change detectable above the noise floor")
-        clipped = {candidate.rate.clipped, baseline.rate.clipped} - {None}
-        if clipped == {"low", "high"}:
-            messages.append(
-                "note: one rate above is clipped to 0 and the other to 1 for display; the "
-                "difference was computed before clipping, so it can differ from the gap "
-                "between the rates shown"
-            )
-        elif clipped:
-            bound = 0 if clipped == {"low"} else 1
-            messages.append(
-                f"note: a rate above is clipped to {bound} for display; the difference was "
-                f"computed before clipping, so it can be non-zero while both rates show {bound:.3f}"
-            )
+        compared = _compare_batches(
+            store, mode, baseline_batch, candidate, candidate_rows, draws=draws, seed=seed
+        )
+        passed = passed and compared.passed
+        messages += compared.messages
 
     return GateResult(passed=passed, messages=messages)

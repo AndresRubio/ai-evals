@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict
 from axial.core.model import Model
 from axial.core.store import Store, json_text, jsonl_text, refuse_non_directory
 from axial.core.traces import Trace, lone_surrogate
-from axial.errors import AxialError, InvariantViolation, MalformedFile
+from axial.errors import AxialError, InvariantViolation, MalformedFile, first_line
 from axial.judge.promotion import require_promoted
 from axial.judge.run import Graded, grade_trace, read_verdicts
 from axial.judge.spec import JudgeSpec, load_few_shot, prompt_sha256
@@ -501,7 +501,7 @@ def load_measurement(
     except (KeyError, TypeError, ValueError, OSError) as exc:
         # The first line only: a pydantic error runs to several. A MalformedFile already
         # names its file and needs no exception name in front.
-        detail = (str(exc).splitlines() or [""])[0]
+        detail = first_line(exc)
         if not isinstance(exc, MalformedFile):
             detail = f"{type(exc).__name__}: {detail}"
         raise AxialError(f"{directory} is not a readable measurement ({detail}). {redo}") from exc

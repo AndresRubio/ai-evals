@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -101,7 +102,7 @@ def cost_usd(usage: dict[str, int], model: str) -> float | None:
     how a cost comparison ends up reversed. And a missing or empty `usage` --
     invariant 9's "no silent zeros" -- reports 'unknown' rather than $0.00: the
     model layer records an absent usage as `{}` precisely so this function (and
-    the CLI `checks` command) can tell "genuinely free" apart from "never
+    `total_cost`) can tell "genuinely free" apart from "never
     measured", which a fabricated `0` cannot.
     """
     if not usage:
@@ -110,6 +111,39 @@ def cost_usd(usage: dict[str, int], model: str) -> float | None:
     if price is None:
         return None
     return (usage.get("input_tokens", 0) * price[0] + usage.get("output_tokens", 0) * price[1]) / 1e6
+
+
+@dataclass(frozen=True)
+class CostTotal:
+    known: float
+    unknown_rows: int
+    unpriced_models: set[str]
+
+
+def total_cost(rows: list[dict[str, Any]]) -> CostTotal:
+    """The cost of verdict rows, each from its own recorded model and usage, never a flat
+    assumed rate.
+
+    A row is counted as unknown, not folded into the total as zero, for either of two
+    reasons: its model has no entry in PRICES, or (invariant 9) it carries no usage at
+    all, which is a runner bug or a provider that omitted it, not a genuinely free call.
+    Both are exactly the shortcut that can make a cost comparison come out backwards.
+    """
+    known = 0.0
+    unknown_rows = 0
+    unpriced_models: set[str] = set()
+    for row in rows:
+        usage = row.get("usage", {})
+        model_name = str(row.get("model", "unknown"))
+        priced = cost_usd(usage, model_name)
+        if priced is None:
+            unknown_rows += 1
+            if usage:
+                # Usage was recorded; it's the model's price that's missing.
+                unpriced_models.add(model_name)
+        else:
+            known += priced
+    return CostTotal(known, unknown_rows, unpriced_models)
 
 
 def ablated_spec(spec: JudgeSpec, drop: str) -> JudgeSpec:

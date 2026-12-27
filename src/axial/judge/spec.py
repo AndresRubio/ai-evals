@@ -20,7 +20,7 @@ from axial.analysis.dataset import Label, Splits, read_labels
 from axial.core.model import JevModel, LiteLLMModel, Model, is_decision_model
 from axial.core.store import Store
 from axial.core.traces import Trace
-from axial.errors import AxialError, InvariantViolation, MalformedFile
+from axial.errors import AxialError, InvariantViolation, MalformedFile, first_line
 
 DEFAULT_TEMPLATE = """\
 You are grading one trace from an LLM application for a single, specific failure mode.
@@ -409,7 +409,7 @@ def load_few_shot(
             elif isinstance(exc, OSError) and exc.strerror:
                 detail = exc.strerror
             else:
-                detail = (str(exc).splitlines() or [""])[0]
+                detail = first_line(exc)
             raise AxialError(
                 f"could not read {what}, which judge {spec.mode} v{spec.version}'s few-shot "
                 f"examples come from: {detail}"
