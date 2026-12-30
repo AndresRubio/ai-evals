@@ -553,7 +553,7 @@ def test_a_trace_can_be_re_annotated_and_the_last_review_wins(tmp_path: Path):
     second = post(client, "t0", open_code="second", verdict="pass", critique="c2")
 
     saved = read_session(store, "s1")[0]
-    assert second.json() == {"ok": True, "done": 1}
+    assert second.json() == {"ok": True, "done": 1, "needs_critique": False}
     assert (saved.open_code, saved.verdict, saved.critique) == ("second", "pass", "c2")
     assert len(read_session(store, "s1")) == 4
 

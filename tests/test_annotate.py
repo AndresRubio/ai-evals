@@ -1,11 +1,14 @@
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from axial.analysis.annotate.app import create_app
+from axial.analysis.dataset import check_labels, labels_from_reviews
 from axial.core.reviews import create_session, read_session
 from axial.core.store import Store
 from axial.core.traces import Trace
+from axial.errors import InvariantViolation
 
 
 def build(tmp_path: Path) -> tuple[Store, TestClient]:
@@ -115,3 +118,34 @@ def test_the_chords_are_documented_in_the_visible_hint(tmp_path: Path):
     # What they do is tested in a browser, in test_annotate_page.py.
     assert "⌘/Ctrl+Enter" in html
     assert "⌘/Ctrl+Shift+Enter" in html
+
+
+@pytest.mark.parametrize("critique", ["", "  \n\t", "\x1c"])
+def test_a_save_with_no_critique_is_kept_and_flagged(tmp_path: Path, critique: str):
+    store, client = build(tmp_path)
+    reply = client.post("/api/review/t0", json={"verdict": "fail", "critique": critique})
+
+    assert reply.json()["needs_critique"] is True
+    review = read_session(store, "s1")[0]
+    assert (review.verdict, review.status) == ("fail", "done")
+    # The flag is for what `label-from-reviews` will refuse.
+    with pytest.raises(InvariantViolation, match="empty critique"):
+        check_labels(labels_from_reviews([review])[0])
+
+
+def test_a_save_with_a_critique_is_not_flagged(tmp_path: Path):
+    store, client = build(tmp_path)
+    reply = client.post("/api/review/t0", json={"verdict": "pass", "critique": " . "})
+
+    assert reply.json()["needs_critique"] is False
+    check_labels(labels_from_reviews(read_session(store, "s1")[:1])[0])
+
+
+def test_the_session_flags_only_the_saved_reviews_with_no_critique(tmp_path: Path):
+    _, client = build(tmp_path)
+    client.post("/api/review/t0", json={"verdict": "fail"})
+    client.post("/api/review/t1", json={"verdict": "pass", "critique": "one story"})
+
+    items = client.get("/api/session").json()["items"]
+
+    assert [item["needs_critique"] for item in items] == [True, False, False]

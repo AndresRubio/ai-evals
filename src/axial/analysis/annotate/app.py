@@ -15,7 +15,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-from axial.core.reviews import read_session, write_session
+from axial.analysis.dataset import has_critique
+from axial.core.reviews import Review, read_session, write_session
 from axial.core.store import Store
 
 STATIC = Path(__file__).parent / "static"
@@ -25,6 +26,12 @@ class ReviewIn(BaseModel):
     open_code: str = ""
     verdict: Literal["pass", "fail"]
     critique: str = ""
+
+
+def needs_critique(review: Review) -> bool:
+    """Whether `label-from-reviews` will refuse this saved review for want of a critique. The
+    save is kept all the same: open coding can go through a batch before any is written."""
+    return review.status == "done" and not has_critique(review.critique)
 
 
 def create_app(store: Store, session: str, annotator: str) -> FastAPI:
@@ -52,6 +59,7 @@ def create_app(store: Store, session: str, annotator: str) -> FastAPI:
                     "verdict": review.verdict,
                     "critique": review.critique,
                     "status": review.status,
+                    "needs_critique": needs_critique(review),
                 }
             )
         return {
@@ -75,7 +83,11 @@ def create_app(store: Store, session: str, annotator: str) -> FastAPI:
                 review.annotator = annotator
                 review.status = "done"
                 write_session(store, session, reviews)
-                return {"ok": True, "done": sum(1 for r in reviews if r.status == "done")}
+                return {
+                    "ok": True,
+                    "done": sum(1 for r in reviews if r.status == "done"),
+                    "needs_critique": needs_critique(review),
+                }
         raise HTTPException(status_code=404, detail=f"no trace {trace_id!r} in this session")
 
     return app

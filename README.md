@@ -212,6 +212,10 @@ Uncomment and set `annotator = "your-name"` near the top of `.axial/config.toml`
 uv run axial annotate --name first-pass     # annotate 30+, then stop
 ```
 
+A verdict saved with no critique is kept, so a first pass can be open codes alone. The
+page lists those stories until each has one, because `label-from-reviews` refuses a
+review without it.
+
 `axial taxonomy` is the first command that calls a model, and therefore costs
 money: it sends your open codes to the judge model configured in
 `.axial/config.toml` (`claude-opus-5` by default), so you need working credentials

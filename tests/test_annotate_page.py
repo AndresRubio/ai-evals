@@ -8,7 +8,7 @@ import pytest
 from browser_helpers import ALT, CTRL, META, SHIFT, Page, open_page
 
 from axial.analysis.annotate.app import create_app
-from axial.core.reviews import create_session, read_session
+from axial.core.reviews import Review, create_session, read_session, write_session
 from axial.core.store import Store
 from axial.core.traces import Trace
 
@@ -24,11 +24,17 @@ window.fetch = (url, options) => {
 
 
 @contextmanager
-def annotating(tmp_path: Path, traces: list[Trace] | None = None) -> Iterator[tuple[Page, Store]]:
+def annotating(
+    tmp_path: Path, traces: list[Trace] | None = None, *, saved: list[Review] | None = None
+) -> Iterator[tuple[Page, Store]]:
+    """The page on a session over `traces`, with the reviews in `saved` already done."""
     store = Store(tmp_path)
     traces = traces or [Trace(trace_id=f"t{i}", input=f"in{i}", output=f"out{i}") for i in range(4)]
     store.write_traces(traces)
     create_session(store, traces, name="s1")
+    if saved:
+        done = {review.trace_id: review for review in saved}
+        write_session(store, "s1", [done.get(r.trace_id, r) for r in read_session(store, "s1")])
     with open_page(create_app(store, "s1", "andres"), tmp_path / "chrome") as page:
         page.evaluate(RECORD_SENDS)
         yield page, store
@@ -138,3 +144,61 @@ def test_a_held_chord_saves_one_story(tmp_path: Path):
             page.press("Enter", META, repeat=True)
 
         assert page.evaluate("sent") == ["fail"]
+
+
+def warning(page: Page) -> str:
+    """What the page shows about reviews with no critique, or "" when it shows nothing."""
+    return page.evaluate(
+        "(e => e?.checkVisibility() ? e.innerText : '')(document.getElementById('no-critique'))"
+    )
+
+
+def test_saving_without_a_critique_warns_and_lists_the_story(tmp_path: Path):
+    with annotating(tmp_path) as (page, store):
+        page.press("f")
+        shows(page, "t1", annotated=1)
+
+        assert "Story 1 was saved without a critique" in warning(page)
+        assert "1 fail" in warning(page)
+        assert verdicts(store)[0] == "fail"
+
+        page.press("p")
+        shows(page, "t2", annotated=2)
+        assert "Story 2 was saved without a critique" in warning(page)
+        assert "1 fail" in warning(page) and "2 pass" in warning(page)
+
+        page.press("ArrowRight")
+        assert "was saved" not in warning(page)
+        assert "1 fail" in warning(page)
+
+
+def test_saving_with_a_critique_shows_no_warning(tmp_path: Path):
+    with annotating(tmp_path) as (page, _):
+        page.evaluate("document.getElementById('critique').value = 'two stories fused'")
+        page.press("f")
+        shows(page, "t1", annotated=1)
+
+        assert warning(page) == ""
+
+
+def test_a_listed_story_can_be_reopened_and_given_its_critique(tmp_path: Path):
+    with annotating(tmp_path) as (page, store):
+        page.press("f")
+        shows(page, "t1", annotated=1)
+
+        page.evaluate("document.querySelector('#no-critique button').click()")
+        shows(page, "t0", annotated=1)
+        page.evaluate("document.getElementById('critique').value = 'two stories fused'")
+        focus(page, "critique")
+        page.press("Enter", META)
+        shows(page, "t1", annotated=1)
+
+        assert warning(page) == ""
+        assert read_session(store, "s1")[0].critique == "two stories fused"
+
+
+def test_a_session_opened_later_still_lists_what_has_no_critique(tmp_path: Path):
+    saved = [Review(trace_id="t0", verdict="pass", critique=" ", status="done")]
+    with annotating(tmp_path, saved=saved) as (page, _):
+        assert "1 pass" in warning(page)
+        assert "was saved" not in warning(page)
