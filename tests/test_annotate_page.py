@@ -136,6 +136,27 @@ def test_the_chords_in_a_text_box_still_save(
         assert verdicts(store)[0] == verdict
 
 
+# A button keeps the focus after a mouse click, and takes Enter as another click.
+def test_a_held_enter_on_a_clicked_button_saves_one_story(tmp_path: Path):
+    with annotating(tmp_path) as (page, _):
+        page.evaluate("document.querySelector('button.pass').focus()")
+        page.press("Enter")
+        shows(page, "t1", annotated=1)
+        for _ in range(3):
+            page.press("Enter", repeat=True)
+
+        assert page.evaluate("sent") == ["pass"]
+
+
+@pytest.mark.parametrize("modifier", [META, CTRL, ALT], ids=["meta", "ctrl", "alt"])
+def test_a_chord_on_a_focused_button_saves_nothing(tmp_path: Path, modifier: int):
+    with annotating(tmp_path) as (page, _):
+        page.evaluate("document.querySelector('button.pass').focus()")
+        page.press("Enter", modifier)
+
+        assert page.evaluate("sent") == []
+
+
 def test_a_held_chord_saves_one_story(tmp_path: Path):
     with annotating(tmp_path) as (page, _):
         focus(page, "critique")

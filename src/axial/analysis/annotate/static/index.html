@@ -156,6 +156,12 @@ function saveOnce(e, verdict) {
 }
 
 document.addEventListener("keydown", e => {
+  // A focused button takes Enter as a click, and clicking Pass leaves it focused: a held
+  // Enter would grade story after story, and Ctrl+Enter would pass where the hint says fail.
+  if (e.key === "Enter" && e.target.tagName === "BUTTON" && (e.repeat || e.metaKey || e.ctrlKey || e.altKey)) {
+    e.preventDefault();
+    return;
+  }
   if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) saveOnce(e, e.shiftKey ? "pass" : "fail");
     return;

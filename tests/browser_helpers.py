@@ -120,7 +120,10 @@ class Page:
             "windowsVirtualKeyCode": virtual_key,
             "modifiers": modifiers,
         }
-        typed = {"text": text} if text and not modifiers else {}
+        # A modified key types nothing, except that Ctrl+Enter still types its return, which
+        # is what clicks a focused button.
+        types = not modifiers or (key == "Enter" and not modifiers & (META | ALT))
+        typed = {"text": text} if text and types else {}
         self.command(
             "Input.dispatchKeyEvent",
             type="keyDown" if typed else "rawKeyDown",
