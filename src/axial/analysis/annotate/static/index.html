@@ -27,6 +27,17 @@
   button.pass { border-color:var(--accent); color:var(--accent); }
   button.fail { border-color:var(--bad); color:var(--bad); }
   kbd { border:1px solid var(--line); border-radius:4px; padding:1px 5px; font-size:11px; color:var(--muted); }
+  #input-pane { max-height:50vh; overflow:auto; }
+  /* Side by side, so a source and the claims made from it are read together. Each text
+     scrolls on its own and the form stays on screen, however long the text is. */
+  @media (min-width:900px) {
+    body { height:100vh; display:flex; flex-direction:column; }
+    main { flex:1; min-height:0; width:100%; max-width:1600px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:12px; }
+    #input-pane { max-height:none; margin:0; }
+    #work { display:flex; flex-direction:column; min-height:0; overflow:auto; }
+    #work > :last-child { margin:0; }
+    #output-pane { flex:1; min-height:6em; overflow:auto; }
+  }
 </style>
 </head>
 <body>
@@ -42,6 +53,7 @@
 </div>
 <main>
   <div class="pane" id="input-pane"><h3>Input</h3><pre id="input"></pre></div>
+  <div id="work">
   <div class="pane" id="output-pane"><h3>Output</h3><pre id="output"></pre></div>
   <div class="pane" id="missing-pane" style="display:none"><p>This review's trace id is missing from the trace store — there is nothing to show. It cannot be open-coded until the trace is restored to <code>traces.jsonl</code>.</p></div>
   <div class="pane">
@@ -55,6 +67,7 @@
       <button onclick="move(-1)">← Prev</button>
       <button onclick="move(1)">Next →</button>
     </div>
+  </div>
   </div>
 </main>
 <script>
@@ -84,6 +97,9 @@ function render(done) {
     missingPane.style.display = "none";
     document.getElementById("input").textContent = item.input;
     document.getElementById("output").textContent = item.output;
+    // A pane keeps its scroll position when its text changes: start each story at the top.
+    inputPane.scrollTop = 0;
+    outputPane.scrollTop = 0;
   }
   document.getElementById("open_code").value = item.open_code || "";
   document.getElementById("critique").value = item.critique || "";

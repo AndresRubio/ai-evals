@@ -1,4 +1,5 @@
-"""The annotation page in a real browser: the shortcuts a person presses on it."""
+"""The annotation page in a real browser: the shortcuts a person presses on it, what it says
+about a missing critique, and what fits in the window."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -202,3 +203,76 @@ def test_a_session_opened_later_still_lists_what_has_no_critique(tmp_path: Path)
     with annotating(tmp_path, saved=saved) as (page, _):
         assert "1 pass" in warning(page)
         assert "was saved" not in warning(page)
+
+
+def long_stories(count: int) -> list[Trace]:
+    """Stories whose input and output are both far taller than the window."""
+    words = "the council argued about the harbour budget again " * 2500
+    return [
+        Trace(trace_id=f"t{i}", input=f"{words}\nLAST LINE {i}", output="a claim\n" * 200)
+        for i in range(count)
+    ]
+
+
+def in_view(page: Page, selector: str) -> bool:
+    """Whether all of the element is on screen."""
+    return page.evaluate(
+        f"(r => r.height > 0 && r.top >= 0 && r.bottom <= innerHeight)"
+        f"(document.querySelector({selector!r}).getBoundingClientRect())"
+    )
+
+
+WORK = ["#output-pane", "#open_code", "#critique", "button.pass", "button.fail"]
+
+
+@pytest.mark.parametrize("unexplained", [0, 70], ids=["no-warning", "long-warning"])
+def test_the_output_and_the_form_fit_beside_a_long_input(tmp_path: Path, unexplained: int):
+    stories = long_stories(1) + [
+        Trace(trace_id=f"u{i}", input="in", output="out") for i in range(unexplained)
+    ]
+    saved = [Review(trace_id=f"u{i}", verdict="fail", status="done") for i in range(unexplained)]
+    with annotating(tmp_path, stories, saved=saved) as (page, _):
+        assert [selector for selector in WORK if not in_view(page, selector)] == []
+        assert page.evaluate("scrollY") == 0
+
+
+def test_the_whole_of_a_long_input_can_be_searched_and_read(tmp_path: Path):
+    stories = long_stories(1)
+    with annotating(tmp_path, stories) as (page, _):
+        assert page.evaluate("document.getElementById('input').textContent") == stories[0].input
+        assert page.evaluate("find('LAST LINE 0')")
+        # The browser's find bar scrolls to its match by itself; `find` only selects it.
+        page.evaluate("document.getElementById('input-pane').scrollTop = 1e9")
+
+        found = "getSelection().getRangeAt(0).getBoundingClientRect()"
+        assert page.evaluate(f"(r => r.top >= 0 && r.bottom <= innerHeight)({found})")
+        assert page.evaluate("scrollY") == 0
+        assert [selector for selector in WORK if not in_view(page, selector)] == []
+
+
+def test_the_next_story_starts_at_the_top(tmp_path: Path):
+    with annotating(tmp_path, long_stories(2)) as (page, _):
+        for text in ("input", "output"):
+            page.evaluate(f"document.getElementById({text!r}).scrollIntoView(false)")
+        page.press("f")
+        shows(page, "t1", annotated=1)
+
+        assert in_view(page, "#input-pane h3")
+        for pane in ("input-pane", "output-pane"):
+            assert page.evaluate(f"document.getElementById({pane!r}).scrollTop") == 0
+
+
+def test_a_narrow_window_stacks_the_panes_and_caps_the_input(tmp_path: Path):
+    with annotating(tmp_path, long_stories(1)) as (page, _):
+        page.command(
+            "Emulation.setDeviceMetricsOverride",
+            width=700,
+            height=800,
+            deviceScaleFactor=1,
+            mobile=False,
+        )
+        def box(pane: str) -> dict[str, float]:
+            return page.evaluate(f"document.getElementById({pane!r}).getBoundingClientRect().toJSON()")
+
+        assert box("input-pane")["height"] <= 400
+        assert box("output-pane")["top"] < 800
