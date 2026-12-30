@@ -108,14 +108,10 @@ def test_session_marks_an_item_whose_trace_is_missing_from_the_store(tmp_path: P
     assert by_id["t2"]["missing"] is False
 
 
-def test_keyboard_chords_and_hint_are_in_the_served_html(tmp_path: Path):
+def test_the_chords_are_documented_in_the_visible_hint(tmp_path: Path):
     _, client = build(tmp_path)
     html = client.get("/").text
 
-    # Both chords must be documented in the visible hint...
+    # What they do is tested in a browser, in test_annotate_page.py.
     assert "⌘/Ctrl+Enter" in html
     assert "⌘/Ctrl+Shift+Enter" in html
-    # ...and both verdicts must actually be reachable from the in-field handler.
-    assert 'e.key === "Enter" && (e.metaKey || e.ctrlKey) && e.shiftKey' in html
-    assert 'save("pass")' in html
-    assert 'save("fail")' in html
