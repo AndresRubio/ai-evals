@@ -19,6 +19,13 @@ from axial.analysis.dataset import (
     make_splits,
     read_label_file,
     read_labels,
+    without_overruled,
+)
+from axial.analysis.label_sources import (
+    label_sources,
+    source_lines,
+    split_label_sources,
+    verdict_label_sources,
 )
 from axial.analysis.sample import check_sample_options, sample_batch
 from axial.analysis.taxonomy import Taxonomy, count_open_codes, propose_taxonomy, saturation_curve
@@ -312,22 +319,39 @@ def taxonomy(repo: str = RepoOption) -> None:
         typer.echo(f"  {mode.id}: {mode.name} (prevalence {mode.prevalence})")
 
 
-def _record_labels(store: Store, mode: str, labels: list[Label], withdraw: bool) -> None:
+def _record_labels(
+    store: Store,
+    mode: str,
+    labels: list[Label],
+    machine_annotators: tuple[str, ...],
+    withdraw: bool,
+) -> str:
     """Add `labels` to `mode`, refusing those that would flip what a promoted judge was
     scored against or, with `withdraw`, withdrawing those promotions first, as `ingest`
     does for traces. The labels, and the labels already recorded, are read and checked
     before anything is withdrawn, so a label `add_labels` refuses, or a damaged labels
-    file, withdraws nothing."""
-    check_labels(labels)
-    read_labels(store, mode)
-    hits = promotions_hit_by_labels(store, mode, labels)
+    file, withdraws nothing. Returns the line saying what was recorded."""
+    check_labels(labels, machine_annotators)
+    written = without_overruled(read_labels(store, mode), labels, machine_annotators)
+    hits = promotions_hit_by_labels(store, mode, written)
     notes = guard_promotions(store, hits, withdraw=withdraw)
     try:
-        add_labels(store, mode, labels)
+        add_labels(store, mode, written, machine_annotators)
     except OSError as exc:
         _fail(f"could not write the labels for {mode}: {_one_line(exc)}{unwritten_note(hits)}")
     for note in notes:
         typer.echo(note)
+    recorded = f"{len(written)} labels recorded for {mode}"
+    sources = label_sources(written, machine_annotators)
+    if not sources.all_human:
+        recorded += f"; {sources.describe()}"
+    overruled = len(labels) - len(written)
+    if overruled:
+        recorded += (
+            f"; {overruled} label(s) made by a model were not recorded, because a person "
+            "labelled the same trace"
+        )
+    return recorded
 
 
 @app.command("label-import")
@@ -337,17 +361,21 @@ def label_import(
     withdraw_promotions: bool = WithdrawPromotionsOption,
     repo: str = RepoOption,
 ) -> None:
-    """Import human labels you made elsewhere."""
+    """Import labels made elsewhere: a person's, or a model's that `machine_annotators`
+    in .axial/config.toml lists."""
     store = Store(repo)
+    config = _config(store)
     try:
         labels, ignored = read_label_file(store, path)
-        _record_labels(store, mode, labels, withdraw_promotions)
+        recorded = _record_labels(
+            store, mode, labels, config.machine_annotators, withdraw_promotions
+        )
     except AxialError as exc:
         _fail(str(exc))
     except (OSError, ValueError) as exc:
         _fail(f"could not import labels: {_one_line(exc)}")
     note = f"; ignored columns: {', '.join(ignored)}" if ignored else ""
-    typer.echo(f"{len(labels)} labels recorded for {mode}{note}")
+    typer.echo(f"{recorded}{note}")
 
 
 @app.command("label-from-reviews")
@@ -366,15 +394,18 @@ def label_from_reviews(
     and a `pending` review is skipped rather than silently counted.
     """
     store = Store(repo)
+    config = _config(store)
     try:
         reviews = [r for name in sessions for r in read_session(store, name, missing_ok=False)]
         labels, skipped = labels_from_reviews(reviews)
-        _record_labels(store, mode, labels, withdraw_promotions)
+        recorded = _record_labels(
+            store, mode, labels, config.machine_annotators, withdraw_promotions
+        )
     except AxialError as exc:
         _fail(str(exc))
     except (OSError, ValueError) as exc:
         _fail(f"could not record labels for {mode}: {_one_line(exc)}")
-    typer.echo(f"{len(labels)} labels recorded for {mode}; {skipped} pending review(s) skipped")
+    typer.echo(f"{recorded}; {skipped} pending review(s) skipped")
 
 
 @app.command()
@@ -401,13 +432,21 @@ def split(mode: str = ModeArgument, seed: int = typer.Option(0), repo: str = Rep
     except (OSError, ValueError) as exc:
         _fail(f"could not split {mode}: {_one_line(exc)}")
     typer.echo(json.dumps(class_balance_report(labels, splits), indent=2))
+    sources = split_label_sources(
+        {"train": splits.train, "dev": splits.dev, "test": splits.test},
+        labels,
+        config.machine_annotators,
+    )
+    # On stderr, so what reads the JSON from stdout still can.
+    for line in source_lines(sources):
+        typer.echo(line, err=True)
 
 
 FewShotOption = typer.Option(
     [],
     "--few-shot",
     help="Trace id to use as a few-shot example (repeatable). The id must be in "
-    "the train split and must carry a human label; run_judge raises "
+    "the train split and must carry a label; run_judge raises "
     "InvariantViolation otherwise, so that an example from dev or test can't "
     "leak that split into the judge. Supplying this replaces the spec's "
     "existing few_shot_ids; omitting it leaves them as they are.",
@@ -545,10 +584,13 @@ def align(
             f"`axial tune-threshold {mode} {version}` chooses this decision model's "
             "threshold from these dev verdicts, without calling the model."
         )
-    disagreements = find_disagreements(verdicts, labels, traces)
+    disagreements = find_disagreements(
+        verdicts, labels, traces, machine_annotators=config.machine_annotators
+    )
+    sources = verdict_label_sources(verdicts, labels, config.machine_annotators)
     path = write_alignment(
         store, mode, version, dev, test,
-        n_errors=len(errors), notes=notes, disagreements=disagreements,
+        n_errors=len(errors), notes=notes, disagreements=disagreements, label_sources=sources,
     )
     for name, result in (("dev ", dev), ("test", test)):
         if result is None:
@@ -559,6 +601,8 @@ def align(
                 f"{name} Brier {result.brier:.3f} "
                 f"(base-rate reference {result.brier_reference:.3f})"
             )
+    for line in source_lines(sources):
+        typer.echo(line)
     typer.echo(disagreement_counts(disagreements))
     typer.echo(f"written to {path}")
 
@@ -593,6 +637,7 @@ def tune_threshold(
         verdicts = read_verdicts(store, directory / "verdicts.jsonl")
         errors = read_errors(store, directory / "errors.jsonl")
         fingerprint = current_prompt_sha256(store, spec)
+        labels = read_labels(store, mode)
     except (OSError, ValueError) as exc:
         _fail(f"could not tune {mode} v{version}: {_one_line(exc)}")
     except AxialError as exc:  # a few-shot example's file could not be read
@@ -606,6 +651,10 @@ def tune_threshold(
 
     quarantined = sum(1 for e in errors if e.get("split") == "dev")
     for line in tuning_summary_lines(tuning, spec, config.thresholds, quarantined=quarantined):
+        typer.echo(line)
+    for line in source_lines(
+        verdict_label_sources(verdicts, labels, config.machine_annotators, splits=("dev",))
+    ):
         typer.echo(line)
     choice = tuning.choice
     if not choice.feasible:
@@ -675,6 +724,16 @@ def checks(
     if key:
         for value, result in sorted(slice_alignment(verdicts, traces, key, split=split_name).items()):
             typer.echo(f"  {key}={value}: {result.summary()}")
+        annotators = _config(store).machine_annotators
+        try:
+            labels = read_labels(store, mode)
+        except (OSError, ValueError) as exc:
+            _fail(f"could not check {mode} v{version}: {_one_line(exc)}")
+        sliced = {t.trace_id for t in traces if key in t.metadata}
+        in_a_slice = [v for v in rows if v["trace_id"] in sliced]
+        sources = verdict_label_sources(in_a_slice, labels, annotators, splits=(split_name,))
+        for line in source_lines(sources):
+            typer.echo(line)
 
 
 @app.command()
@@ -696,7 +755,9 @@ def promote(
     except ValueError as exc:  # a verdict row that carries no human label
         _fail(f"could not promote {mode} v{version}: {_one_line(exc)}")
     try:
-        do_promote(store, mode, version, dev, test, config.thresholds)
+        sources = do_promote(
+            store, mode, version, dev, test, config.thresholds, config.machine_annotators
+        )
     except AxialError as exc:
         # Print the refusal one line at a time rather than collapsing it to a
         # single `typer.echo(str(exc))` call: `check_promotion` can attach
@@ -712,6 +773,8 @@ def promote(
         # it is left uncaught.
         _fail(f"could not promote {mode} v{version}: {_one_line(exc)}")
     typer.echo(f"{mode} v{version} promoted")
+    for line in source_lines(sources):
+        typer.echo(line)
 
 
 @app.command()

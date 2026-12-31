@@ -10,11 +10,13 @@ import html
 import json
 import math
 import re
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from axial.analysis.dataset import Label
+from axial.analysis.dataset import Label, made_by_model
+from axial.analysis.label_sources import LabelSources, source_lines
 from axial.core.store import Store
 from axial.core.traces import Trace
 from axial.errors import InvariantViolation
@@ -78,10 +80,10 @@ DisagreementKind = Literal["missed_failure", "false_alarm"]
 
 @dataclass(frozen=True)
 class Disagreement:
-    """One dev trace where the judge and the human label disagree.
+    """One dev trace where the judge and the label disagree.
 
-    A missed failure (human fail, judge pass) lowers TPR; a false alarm (human pass,
-    judge fail) lowers TNR. "False pass" and "false fail" are avoided because they flip
+    A missed failure (labelled fail, judge pass) lowers TPR; a false alarm (labelled
+    pass, judge fail) lowers TNR. "False pass" and "false fail" are avoided because they flip
     meaning under the AI Evals course's Pass-is-positive convention.
     """
 
@@ -94,6 +96,8 @@ class Disagreement:
     input_length: int | None
     output_excerpt: str | None
     output_length: int | None
+    # Whose label it was: "Human", "Model label", or "Label" where that is not known.
+    labeller: str = "Human"
 
 
 def parse_reason(raw: str) -> str:
@@ -125,6 +129,7 @@ def find_disagreements(
     labels: list[Label],
     traces: list[Trace],
     split: str = "dev",
+    machine_annotators: Collection[str] = (),
 ) -> list[Disagreement]:
     """Every verdict on `split` that disagrees with its label, missed failures first,
     then false alarms, each sorted by trace id so the listing diffs cleanly."""
@@ -146,10 +151,15 @@ def find_disagreements(
         label = label_by_id.get(trace_id)
         trace = trace_by_id.get(trace_id)
         critique = (label.critique.strip() if label else "") or "(no critique recorded)"
+        labeller = "Human"
+        if label is not None and made_by_model(label, machine_annotators):
+            labeller = "Model label"
         if label is not None and label.label != truth:
             # The kind, like the alignment table, follows the truth this run was scored
             # on; a critique written for the new label would argue against its heading.
             critique = "(label changed since this run; re-run `axial judge`)"
+            if machine_annotators:
+                labeller = "Label"  # a model may have made the one that was scored
         found.append(
             Disagreement(
                 trace_id=trace_id,
@@ -161,6 +171,7 @@ def find_disagreements(
                 input_length=len(trace.input) if trace else None,
                 output_excerpt=trace.output[:EXCERPT_CHARS] if trace else None,
                 output_length=len(trace.output) if trace else None,
+                labeller=labeller,
             )
         )
     order = {"missed_failure": 0, "false_alarm": 1}
@@ -221,14 +232,14 @@ def _excerpt_lines(name: str, excerpt: str | None, length: int | None) -> list[s
 
 
 def _disagreement_section(
-    mode: str, disagreements: list[Disagreement], *, has_test: bool
+    mode: str, disagreements: list[Disagreement], *, has_test: bool, label: str
 ) -> list[str]:
     lines = ["## Dev disagreements", ""]
     if not disagreements:
         lines += ["No dev disagreements.", ""]
     else:
         lines += [
-            "Each case is a dev trace where the judge and the human label disagree. A missed",
+            f"Each case is a dev trace where the judge and the {label} disagree. A missed",
             "failure usually means the failure mode's definition or examples are too narrow;",
             "a false alarm, that they are too broad. Revise the judge, then run",
             f"`axial judge {mode} --split dev` again (with `--new` once this version has",
@@ -245,7 +256,10 @@ def _disagreement_section(
                 lines += [
                     f"#### {title} — {_code_span(d.trace_id)}",
                     "",
-                    f"**Human** (annotator {_code_span(d.annotator)}): {_inline_text(d.critique)}",
+                    (
+                        f"**{d.labeller}** (annotator {_code_span(d.annotator)}): "
+                        f"{_inline_text(d.critique)}"
+                    ),
                     "",
                     f"**Judge:** {_inline_text(d.judge_reason)}",
                     "",
@@ -261,6 +275,19 @@ def _disagreement_section(
     return lines
 
 
+def _label_source_paragraph(made_by: list[str]) -> list[str]:
+    if not made_by:
+        return []
+    return [
+        "Not every label here is known to be a person's. Against a model's label, the rates",
+        "below show agreement with that model, which can be wrong where a careful reader",
+        "would not be.",
+        "",
+        *(f"- {_inline_text(line)}" for line in made_by),
+        "",
+    ]
+
+
 def write_alignment(
     store: Store,
     mode: str,
@@ -270,9 +297,12 @@ def write_alignment(
     n_errors: int,
     notes: list[str] | None = None,
     disagreements: list[Disagreement] | None = None,
+    label_sources: Mapping[str, LabelSources] | None = None,
 ) -> Path:
     """Write alignment.json and alignment.md. With `disagreements=None` both files are
-    exactly what they were before the dev listing existed."""
+    exactly what they were before the dev listing existed. `label_sources` changes them
+    only when a model made some of the labels, or may have: they then say how many, and
+    stop calling the labels human."""
     directory = store.judge_dir(mode, version)
     directory.mkdir(parents=True, exist_ok=True)
 
@@ -283,6 +313,10 @@ def write_alignment(
         "test": test.to_dict() if test else None,
         "quarantined_errors": n_errors,
     }
+    made_by = source_lines(label_sources or {})
+    if label_sources and made_by:
+        report["label_sources"] = {k: s.model_dump() for k, s in label_sources.items()}
+    label = "label" if made_by else "human label"
     if disagreements is not None:
         report["disagreements"] = {
             "dev": [
@@ -299,12 +333,13 @@ def write_alignment(
     lines = [
         f"# Alignment — {mode} v{version}",
         "",
-        "Agreement between this judge and the human labels. TPR is the share of real",
+        f"Agreement between this judge and the {label}s. TPR is the share of real",
         "failures the judge caught; TNR is the share of clean traces it left alone.",
         "Accuracy is never reported alone: it is shown last, beside TPR and TNR, precisely",
         "because under class imbalance a high accuracy on its own is the number that gets a",
         "judge which detects nothing shipped.",
         "",
+        *_label_source_paragraph(made_by),
         "| split | n | TPR | TNR | kappa | accuracy |",
         "|---|---|---|---|---|---|",
     ]
@@ -328,7 +363,7 @@ def write_alignment(
             "## Calibration",
             "",
             "The Brier score is the mean squared gap between the judge's probability of a",
-            "failure and the human label (1 for a failure, 0 for a pass); lower is better.",
+            f"failure and the {label} (1 for a failure, 0 for a pass); lower is better.",
             "The reference is what always predicting the split's own failure rate scores. A",
             "Brier score at or above it means the probabilities forecast no better than that",
             "failure rate, so do not read them as failure rates. They can still rank traces",
@@ -348,7 +383,9 @@ def write_alignment(
         lines += ["", "## Notes", ""]
         lines += [f"- {note}" for note in notes]
     if disagreements is not None:
-        lines += [""] + _disagreement_section(mode, disagreements, has_test=test is not None)
+        lines += [""] + _disagreement_section(
+            mode, disagreements, has_test=test is not None, label=label
+        )
     lines += [""]
     # Both reports are rendered before either is written, so a rendering error leaves
     # the pair as it was. UTF-8 whatever the locale; a lone surrogate, which JSON lets a

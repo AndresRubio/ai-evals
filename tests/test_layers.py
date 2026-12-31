@@ -100,6 +100,16 @@ def test_an_import_that_reaches_up_a_package_is_refused(
         ("judge/run.py", "from axial.judge.promotion import require_promoted", "judge is layered"),
         ("judge/spec.py", "from axial.judge.run import read_verdicts", "judge is layered"),
         ("analysis/dataset.py", ANNOTATE_APP, "analysis is layered"),
+        (
+            "analysis/label_sources.py",
+            ANNOTATE_APP,
+            "analysis is layered",
+        ),
+        (
+            "analysis/dataset.py",
+            "from axial.analysis.label_sources import label_sources",
+            "analysis is layered",
+        ),
         ("analysis/sample.py", "from axial.analysis.dataset import Label", "analysis is layered"),
         ("stats/align.py", "from axial.stats.corrected import corrected_rate", "stats is layered"),
         ("core/config.py", "from axial.core.reviews import Review", "core is layered"),

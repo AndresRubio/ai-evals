@@ -112,7 +112,7 @@ name = "analysis is layered"
 type = "layers"
 containers = ["axial.analysis"]
 exhaustive = true
-layers = ["annotate", "dataset | taxonomy", "sample"]
+layers = ["annotate", "label_sources", "dataset | taxonomy", "sample"]
 
 [[tool.importlinter.contracts]]
 name = "stats is layered"

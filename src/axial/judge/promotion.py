@@ -19,13 +19,17 @@ promotions.
 
 from __future__ import annotations
 
+import json
 import math
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
+
+from pydantic import TypeAdapter, ValidationError
 
 from axial.analysis.dataset import Label, read_labels
+from axial.analysis.label_sources import LabelSources, source_lines, verdict_label_sources
 from axial.core.config import Thresholds
 from axial.core.store import Store
 from axial.core.traces import Trace, trace_sha256
@@ -100,6 +104,9 @@ def check_promotion(dev: Alignment, test: Alignment, thresholds: Thresholds) -> 
 JUDGE_YAML_HASH_KEY = "judge_yaml_sha256"
 VERDICTS_HASH_KEY = "verdicts_sha256"
 PROMPT_HASH_KEY = "prompt_sha256"
+LABEL_SOURCES_KEY = "label_sources"
+
+_LABEL_SOURCES = TypeAdapter(dict[Literal["dev", "test"], LabelSources])
 
 
 def format_promoted_marker(
@@ -108,6 +115,7 @@ def format_promoted_marker(
     judge_yaml_hash: str,
     verdicts_hash: str,
     prompt_hash: str,
+    label_sources: Mapping[str, LabelSources] | None = None,
 ) -> str:
     """Render the `PROMOTED` marker: a human-readable summary plus three
     machine-parseable `key=value` lines binding the marker to the exact
@@ -121,13 +129,23 @@ def format_promoted_marker(
     judge.yaml, traces and labels, and calls `parse_promoted_marker` to compare
     all three against these. The prompt fingerprint covers the few-shot examples,
     so a relabelled example withdraws the promotion even though neither file changed.
+
+    `label_sources` adds one line saying how many labels of each split a model made,
+    unless people made them all. `gate` and `measure` read it with
+    `promoted_label_sources`.
     """
+    counts = ""
+    if label_sources and source_lines(label_sources):
+        # json.dumps escapes every line break a name can hold, so this stays one line.
+        found = {split: sources.model_dump() for split, sources in label_sources.items()}
+        counts = f"{LABEL_SOURCES_KEY}={json.dumps(found)}\n"
     return (
         f"test {test_summary}\n"
         f"dev {dev_summary}\n"
         f"{JUDGE_YAML_HASH_KEY}={judge_yaml_hash}\n"
         f"{VERDICTS_HASH_KEY}={verdicts_hash}\n"
         f"{PROMPT_HASH_KEY}={prompt_hash}\n"
+        f"{counts}"
     )
 
 
@@ -299,6 +317,23 @@ def require_promoted(store: Store, mode: str, version: int) -> PromotedHashes:
             "dev` and `--split test`, then `axial promote` again."
         )
     return PromotedHashes(recorded_judge_hash, recorded_verdicts_hash, recorded_prompt_hash)
+
+
+def promoted_label_sources(store: Store, mode: str, version: int) -> dict[str, LabelSources]:
+    """Who made the dev and test labels a promotion was earned on, from its `PROMOTED`
+    marker, or nothing when people made them all. Call `require_promoted` first."""
+    text = (store.judge_dir(mode, version) / "PROMOTED").read_text(encoding="utf-8")
+    recorded = parse_promoted_marker(text).get(LABEL_SOURCES_KEY)
+    if recorded is None:
+        return {}
+    try:
+        return dict(_LABEL_SOURCES.validate_json(recorded).items())
+    except ValidationError as exc:
+        raise InvariantViolation(
+            f"judge {mode} v{version}'s PROMOTED marker has an unparseable "
+            f"{LABEL_SOURCES_KEY!r} value, so how many of its labels a model made is "
+            f"unknown. Run `axial promote {mode} {version}` again."
+        ) from exc
 
 
 # --- the evidence a promotion rests on -------------------------------------------------
@@ -670,7 +705,10 @@ def promote(
     dev: Alignment,
     test: Alignment,
     thresholds: Thresholds,
-) -> None:
+    machine_annotators: Collection[str] = (),
+) -> dict[str, LabelSources]:
+    """Mark the judge as promoted, or refuse. Returns who made the labels its rates were
+    measured against, which the marker records and a refusal over the rates says too."""
     directory = store.judge_dir(mode, version)
     fingerprint = current_prompt_sha256(store, _load_spec(store, mode, version))
     if not _verdict_rows(store, mode, version):
@@ -703,10 +741,19 @@ def promote(
             + _rerun_advice(mode, version, (s.split for s in stale_rows))
             + _missing_note(stale_rows)
         )
+    sources = verdict_label_sources(
+        _verdict_rows(store, mode, version), read_labels(store, mode), machine_annotators
+    )
     check = check_promotion(dev, test, thresholds)
     if not check.ok:
         raise InvariantViolation(
-            f"judge {mode} v{version} cannot be promoted:\n  - " + "\n  - ".join(check.reasons)
+            "\n".join(
+                [
+                    f"judge {mode} v{version} cannot be promoted:",
+                    *(f"  - {reason}" for reason in check.reasons),
+                    *source_lines(sources),
+                ]
+            )
         )
     directory.mkdir(parents=True, exist_ok=True)
     # Bind the marker to the exact judge.yaml and verdicts.jsonl it was earned
@@ -717,7 +764,8 @@ def promote(
     verdicts_hash = store.hash_file(directory / "verdicts.jsonl")
     (directory / "PROMOTED").write_text(
         format_promoted_marker(
-            dev.summary(), test.summary(), judge_yaml_hash, verdicts_hash, fingerprint
+            dev.summary(), test.summary(), judge_yaml_hash, verdicts_hash, fingerprint, sources
         ),
         encoding="utf-8",
     )
+    return sources

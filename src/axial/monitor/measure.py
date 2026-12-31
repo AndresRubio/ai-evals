@@ -21,11 +21,12 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
+from axial.analysis.label_sources import source_lines
 from axial.core.model import Model
 from axial.core.store import Store, json_text, jsonl_text, refuse_non_directory
 from axial.core.traces import Trace, lone_surrogate
 from axial.errors import AxialError, InvariantViolation, MalformedFile, first_line
-from axial.judge.promotion import require_promoted
+from axial.judge.promotion import promoted_label_sources, require_promoted
 from axial.judge.run import Graded, grade_trace, read_verdicts
 from axial.judge.spec import JudgeSpec, load_few_shot, prompt_sha256
 from axial.stats.align import ConfusionMatrix, confusion_matrix
@@ -311,6 +312,7 @@ def measure_batch(
     at once, so an interrupted run leaves no partial measurement behind.
     """
     hashes = require_promoted(store, mode, version)
+    label_notes = source_lines(promoted_label_sources(store, mode, version), f"judge v{version} ")
     directory = store.measurement_dir(mode, batch_name)
     _refuse_case_variant(directory, mode, batch_name)
     # `write_dir_atomically` refuses this too, but only after every trace was graded.
@@ -395,7 +397,7 @@ def measure_batch(
         rate=rate,
         draws=draws,
         seed=seed,
-        notes=tuple(_notes(test, rate, len(batch), len(errors))),
+        notes=(*_notes(test, rate, len(batch), len(errors)), *label_notes),
         created=datetime.now(UTC).isoformat(timespec="seconds"),
     )
     store.write_dir_atomically(
