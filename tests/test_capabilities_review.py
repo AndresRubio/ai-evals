@@ -553,7 +553,7 @@ def test_a_trace_can_be_re_annotated_and_the_last_review_wins(tmp_path: Path):
     second = post(client, "t0", open_code="second", verdict="pass", critique="c2")
 
     saved = read_session(store, "s1")[0]
-    assert second.json() == {"ok": True, "done": 1}
+    assert second.json() == {"ok": True, "done": 1, "needs_critique": False}
     assert (saved.open_code, saved.verdict, saved.critique) == ("second", "pass", "c2")
     assert len(read_session(store, "s1")) == 4
 
@@ -667,7 +667,7 @@ def test_trace_ids_with_spaces_and_punctuation_can_be_annotated(tmp_path: Path):
 
 
 # =============================================================================
-# annotate: the page and its keyboard
+# annotate: the page (its keyboard is tested in test_annotate_page.py)
 # =============================================================================
 
 
@@ -675,40 +675,6 @@ def test_trace_ids_with_spaces_and_punctuation_can_be_annotated(tmp_path: Path):
 def html(tmp_path: Path) -> str:
     _, client, _ = build_app(tmp_path)
     return client.get("/").text
-
-
-def test_page_maps_p_and_f_to_pass_and_fail_and_arrows_to_navigation(html: str):
-    """Outside a text field: `p` passes, `f` fails, and the arrow keys move between traces."""
-    assert 'e.key === "p") save("pass")' in html
-    assert 'e.key === "f") save("fail")' in html
-    assert 'e.key === "ArrowLeft") move(-1)' in html
-    assert 'e.key === "ArrowRight") move(1)' in html
-
-
-def test_page_ignores_letter_shortcuts_while_typing_in_a_field(html: str):
-    """Typing `p` or `f` into the open-code box must not save a verdict: fields return before the
-    letter shortcuts."""
-    in_field = html.index('e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA"')
-    letters = html.index('e.key === "p") save("pass")')
-
-    assert in_field < html.index("return;", in_field) < letters
-
-
-def test_page_checks_the_shift_chord_before_the_plain_one(html: str):
-    """Cmd/Ctrl+Shift+Enter must be tested first, or it would be swallowed as plain Cmd/Ctrl+Enter."""
-    shift = html.index("(e.metaKey || e.ctrlKey) && e.shiftKey")
-    plain = html.index('(e.metaKey || e.ctrlKey)) { save("fail")')
-
-    assert shift < plain
-    assert 'e.shiftKey) { save("pass")' in html
-
-
-def test_page_never_saves_on_a_bare_enter(html: str):
-    """Enter without Cmd/Ctrl is just a newline; every Enter-triggered save requires a modifier."""
-    enter_lines = [line for line in html.splitlines() if 'e.key === "Enter"' in line]
-
-    assert enter_lines
-    assert all("e.metaKey || e.ctrlKey" in line for line in enter_lines)
 
 
 def test_page_opens_on_the_first_unannotated_trace(html: str):

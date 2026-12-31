@@ -14,6 +14,8 @@
   header { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; }
   header b { font-size:16px; }
   header span { color:var(--muted); font-size:13px; }
+  #no-critique { padding:8px 16px; border-bottom:1px solid var(--line); color:var(--bad); font-size:13px; max-height:6.5em; overflow:auto; }
+  #no-critique button { padding:0 6px; margin:0 0 2px 4px; font-size:12px; }
   main { max-width:900px; margin:0 auto; padding:16px; }
   .pane { border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px; }
   .pane h3 { margin:0 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
@@ -25,6 +27,17 @@
   button.pass { border-color:var(--accent); color:var(--accent); }
   button.fail { border-color:var(--bad); color:var(--bad); }
   kbd { border:1px solid var(--line); border-radius:4px; padding:1px 5px; font-size:11px; color:var(--muted); }
+  #input-pane { max-height:50vh; overflow:auto; }
+  /* Side by side, so a source and the claims made from it are read together. Each text
+     scrolls on its own and the form stays on screen, however long the text is. */
+  @media (min-width:900px) {
+    body { height:100vh; display:flex; flex-direction:column; }
+    main { flex:1; min-height:0; width:100%; max-width:1600px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:12px; }
+    #input-pane { max-height:none; margin:0; }
+    #work { display:flex; flex-direction:column; min-height:0; overflow:auto; }
+    #work > :last-child { margin:0; }
+    #output-pane { flex:1; min-height:6em; overflow:auto; }
+  }
 </style>
 </head>
 <body>
@@ -33,8 +46,14 @@
   <span id="progress">loading…</span>
   <span>open code, then <kbd>p</kbd> pass / <kbd>f</kbd> fail · <kbd>←</kbd> <kbd>→</kbd> navigate · <kbd>⌘/Ctrl+Enter</kbd> fail · <kbd>⌘/Ctrl+Shift+Enter</kbd> pass</span>
 </header>
+<div id="no-critique" role="status" hidden>
+  <b id="no-critique-saved"></b>
+  No critique, so <code>label-from-reviews</code> will refuse these. Click one to add it:
+  <span id="no-critique-list"></span>
+</div>
 <main>
   <div class="pane" id="input-pane"><h3>Input</h3><pre id="input"></pre></div>
+  <div id="work">
   <div class="pane" id="output-pane"><h3>Output</h3><pre id="output"></pre></div>
   <div class="pane" id="missing-pane" style="display:none"><p>This review's trace id is missing from the trace store — there is nothing to show. It cannot be open-coded until the trace is restored to <code>traces.jsonl</code>.</p></div>
   <div class="pane">
@@ -43,11 +62,12 @@
     <h3 style="margin-top:12px">Critique — why</h3>
     <textarea id="critique" placeholder="The reasoning here becomes few-shot material for the judge."></textarea>
     <div class="row">
-      <button class="pass" onclick="save('pass')">Pass (p)</button>
-      <button class="fail" onclick="save('fail')">Fail (f)</button>
+      <button class="pass" onclick="saveOnce(event, 'pass')">Pass (p)</button>
+      <button class="fail" onclick="saveOnce(event, 'fail')">Fail (f)</button>
       <button onclick="move(-1)">← Prev</button>
       <button onclick="move(1)">Next →</button>
     </div>
+  </div>
   </div>
 </main>
 <script>
@@ -77,16 +97,49 @@ function render(done) {
     missingPane.style.display = "none";
     document.getElementById("input").textContent = item.input;
     document.getElementById("output").textContent = item.output;
+    // A pane keeps its scroll position when its text changes: start each story at the top.
+    inputPane.scrollTop = 0;
+    outputPane.scrollTop = 0;
   }
   document.getElementById("open_code").value = item.open_code || "";
   document.getElementById("critique").value = item.critique || "";
   const d = done ?? items.filter(x => x.status === "done").length;
   document.getElementById("progress").textContent =
     `${item.trace_id} — ${i + 1} of ${items.length} · ${d} annotated · ${annotator}`;
+  renderNoCritique();
 }
 
+// The saved stories that still need a critique, each a button back to its story.
+function renderNoCritique() {
+  const buttons = items.flatMap((item, n) => {
+    if (!item.needs_critique) return [];
+    const button = document.createElement("button");
+    button.textContent = `${n + 1} ${item.verdict}`;
+    button.title = item.trace_id;
+    button.onclick = () => { i = n; render(); };
+    return [button];
+  });
+  document.getElementById("no-critique-list").replaceChildren(...buttons);
+  document.getElementById("no-critique").hidden = buttons.length === 0;
+  document.getElementById("no-critique-saved").textContent = "";
+}
+
+// One save at a time: a second one before the reply would write the same story again and
+// then skip the next.
+let saving = false;
+
 async function save(verdict) {
-  const item = items[i];
+  if (saving) return;
+  saving = true;
+  try {
+    await saveStory(verdict);
+  } finally {
+    saving = false;
+  }
+}
+
+async function saveStory(verdict) {
+  const item = items[i], number = i + 1;
   const body = {
     open_code: document.getElementById("open_code").value,
     critique: document.getElementById("critique").value,
@@ -95,7 +148,14 @@ async function save(verdict) {
   const res = await fetch(`/api/review/${encodeURIComponent(item.trace_id)}`, {
     method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
   });
-  if (res.ok) { Object.assign(item, body, {status: "done"}); move(1); }
+  if (!res.ok) return;
+  const { needs_critique } = await res.json();
+  Object.assign(item, body, {status: "done", needs_critique});
+  move(1);
+  if (needs_critique) {
+    document.getElementById("no-critique-saved").textContent =
+      `Story ${number} was saved without a critique.`;
+  }
 }
 
 function move(step) {
@@ -103,14 +163,36 @@ function move(step) {
   render();
 }
 
+// Each save moves to the next story, so a held key and the second click of a double click
+// would grade a story nobody has read. Only the first press or click may save.
+function saveOnce(e, verdict) {
+  if (!e.repeat && !(e.detail > 1)) save(verdict);
+}
+
+// A focused button takes Enter and Space as a click, so the mouse never leaves one focused:
+// a Space meant to scroll would grade the next story.
+document.addEventListener("mousedown", e => {
+  if (!e.target.closest("button")) return;
+  e.preventDefault();
+  document.activeElement.blur();
+});
+
 document.addEventListener("keydown", e => {
-  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && e.shiftKey) { save("pass"); return; }
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { save("fail"); return; }
+  // A button reached with Tab takes them too. Held, they would grade story after story, and
+  // with a modifier they are a shortcut: Ctrl+Enter would pass where the hint says fail.
+  const clicks = e.key === "Enter" || e.key === " ";
+  if (clicks && e.target.tagName === "BUTTON" && (e.repeat || e.metaKey || e.ctrlKey || e.altKey)) {
+    e.preventDefault();
     return;
   }
-  if (e.key === "p") save("pass");
-  if (e.key === "f") save("fail");
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) saveOnce(e, e.shiftKey ? "pass" : "fail");
+    return;
+  }
+  // With a modifier the key is the browser's: Cmd+F searches, Cmd+P prints.
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "p") saveOnce(e, "pass");
+  if (e.key === "f") saveOnce(e, "fail");
   if (e.key === "ArrowLeft") move(-1);
   if (e.key === "ArrowRight") move(1);
 });

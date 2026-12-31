@@ -205,6 +205,11 @@ class Label(BaseModel):
         return value
 
 
+def has_critique(critique: str | None) -> bool:
+    """Whether a critique holds any words; a label without one is refused."""
+    return bool((critique or "").strip())
+
+
 def _check_human(label: Label) -> None:
     annotator = (label.annotator or "").strip()
     if not annotator:
@@ -222,7 +227,7 @@ def _check_human(label: Label) -> None:
             "or record the machine's output as a judge run to be validated, not as ground "
             "truth."
         )
-    if not label.critique.strip():
+    if not has_critique(label.critique):
         raise InvariantViolation(
             f"label for {label.trace_id!r} has an empty critique. The critique carries the "
             "reasoning that becomes few-shot material and is how disagreements get settled."

@@ -2,7 +2,8 @@
 # Run every check the project has. CI (.github/workflows/ci.yml) runs this script, and so
 # does anyone with a branch that has not been pushed. The Python 3.13 tests get their own
 # environment, .venv-3.13, so .venv stays on 3.14. Every step runs even after one fails, and
-# the failed ones are listed last.
+# the failed ones are listed last. The tests of the annotation page drive headless Chrome or
+# Chromium; on a machine with neither they are skipped, and on CI that fails.
 #
 # A pass is recorded against the hash of the working tree, in the clone's git directory,
 # so .githooks/pre-push can refuse a commit whose tree never passed. A second run on a tree
