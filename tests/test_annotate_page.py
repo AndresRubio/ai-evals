@@ -136,25 +136,115 @@ def test_the_chords_in_a_text_box_still_save(
         assert verdicts(store)[0] == verdict
 
 
-# A button keeps the focus after a mouse click, and takes Enter as another click.
-def test_a_held_enter_on_a_clicked_button_saves_one_story(tmp_path: Path):
-    with annotating(tmp_path) as (page, _):
-        page.evaluate("document.querySelector('button.pass').focus()")
-        page.press("Enter")
+def tab_to(page: Page, button: str) -> None:
+    """The focus on a button, as the Tab key leaves it."""
+    page.evaluate(f"document.querySelector({button!r}).focus()")
+
+
+# A focused button takes Enter and Space as a click.
+@pytest.mark.parametrize("key", ["Enter", " "], ids=["enter", "space"])
+def test_a_focused_button_still_takes_enter_and_space(tmp_path: Path, key: str):
+    with annotating(tmp_path) as (page, store):
+        tab_to(page, "button.pass")
+        page.press(key)
         shows(page, "t1", annotated=1)
+
+        assert verdicts(store)[0] == "pass"
+
+
+@pytest.mark.parametrize("key", ["Enter", " "], ids=["enter", "space"])
+def test_a_held_key_on_a_focused_button_saves_one_story(tmp_path: Path, key: str):
+    with annotating(tmp_path) as (page, _):
+        tab_to(page, "button.pass")
+        page.press(key, release=False)
         for _ in range(3):
-            page.press("Enter", repeat=True)
+            page.press(key, repeat=True, release=False)
+        page.press(key, repeat=True)
+        shows(page, "t1", annotated=1)
 
         assert page.evaluate("sent") == ["pass"]
 
 
+@pytest.mark.parametrize("key", ["Enter", " "], ids=["enter", "space"])
 @pytest.mark.parametrize("modifier", [META, CTRL, ALT], ids=["meta", "ctrl", "alt"])
-def test_a_chord_on_a_focused_button_saves_nothing(tmp_path: Path, modifier: int):
+def test_a_chord_on_a_focused_button_saves_nothing(tmp_path: Path, modifier: int, key: str):
     with annotating(tmp_path) as (page, _):
-        page.evaluate("document.querySelector('button.pass').focus()")
-        page.press("Enter", modifier)
+        tab_to(page, "button.pass")
+        page.press(key, modifier)
 
         assert page.evaluate("sent") == []
+
+
+@pytest.mark.parametrize("key", ["Enter", " "], ids=["enter", "space"])
+def test_a_key_after_a_mouse_click_saves_no_second_story(tmp_path: Path, key: str):
+    with annotating(tmp_path) as (page, _):
+        page.click("button.pass")
+        shows(page, "t1", annotated=1)
+        page.press(key)
+
+        assert page.evaluate("sent") == ["pass"]
+
+
+def test_a_press_dragged_off_a_button_leaves_no_key_to_grade_with(tmp_path: Path):
+    with annotating(tmp_path) as (page, _):
+        page.mouse("mousePressed", page.centre("button.pass"))
+        page.mouse("mouseReleased", page.centre("header"))
+        page.press(" ")
+
+        assert page.evaluate("sent") == []
+
+
+def test_a_mouse_click_takes_the_focus_off_a_button_tabbed_to(tmp_path: Path):
+    with annotating(tmp_path) as (page, _):
+        tab_to(page, "button.pass")
+        page.click("button:nth-of-type(4)")  # Next
+        shows(page, "t1", annotated=0)
+        page.press(" ")
+
+        assert page.evaluate("sent") == []
+
+
+def test_a_double_click_saves_one_story(tmp_path: Path):
+    with annotating(tmp_path) as (page, _):
+        page.click("button.pass")
+        # A person's second click comes after the next story is already on screen.
+        shows(page, "t1", annotated=1)
+        page.click("button.pass", count=2)
+
+        assert page.evaluate("sent") == ["pass"]
+
+
+# Keeps each reply to a save until the test lets it through.
+HOLD_REPLIES = """
+const record = window.fetch;
+window.fetch = (url, options) => {
+  const reply = record(url, options);
+  return options ? new Promise(done => window.answer = () => done(reply)) : reply;
+};
+"""
+
+
+def test_a_second_verdict_before_the_first_is_answered_is_ignored(tmp_path: Path):
+    with annotating(tmp_path) as (page, _):
+        page.evaluate(HOLD_REPLIES)
+        page.press("p")
+        page.press("f")
+        page.evaluate("answer()")
+        shows(page, "t1", annotated=1)
+
+        assert page.evaluate("sent") == ["pass"]
+
+
+def test_a_save_that_never_got_through_does_not_block_the_next(tmp_path: Path):
+    with annotating(tmp_path) as (page, store):
+        page.evaluate("window.online = window.fetch")
+        page.evaluate("window.fetch = () => Promise.reject(new TypeError('offline'))")
+        page.press("f")
+        page.evaluate("window.fetch = window.online")
+        page.press("f")
+        shows(page, "t1", annotated=1)
+
+        assert verdicts(store)[0] == "fail"
 
 
 def test_a_held_chord_saves_one_story(tmp_path: Path):

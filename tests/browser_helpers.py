@@ -36,6 +36,7 @@ KEYS = {
     "f": ("KeyF", 70, "f"),
     "p": ("KeyP", 80, "p"),
     "Enter": ("Enter", 13, "\r"),
+    " ": ("Space", 32, " "),
     "ArrowLeft": ("ArrowLeft", 37, ""),
     "ArrowRight": ("ArrowRight", 39, ""),
 }
@@ -110,9 +111,11 @@ class Page:
             assert time.monotonic() < deadline, f"the page never reached: {expression}"
             time.sleep(0.02)
 
-    def press(self, key: str, modifiers: int = 0, *, repeat: bool = False) -> None:
-        """One keydown and keyup, as the keyboard sends them; `repeat` marks a held key. The
-        page's handler has run by the time this returns."""
+    def press(
+        self, key: str, modifiers: int = 0, *, repeat: bool = False, release: bool = True
+    ) -> None:
+        """A keydown and its keyup, as the keyboard sends them; `repeat` marks a held key, and
+        `release=False` leaves it down. The page's handlers have run by the time this returns."""
         code, virtual_key, text = KEYS[key]
         event = {
             "key": key,
@@ -120,9 +123,10 @@ class Page:
             "windowsVirtualKeyCode": virtual_key,
             "modifiers": modifiers,
         }
-        # A modified key types nothing, except that Ctrl+Enter still types its return, which
-        # is what clicks a focused button.
-        types = not modifiers or (key == "Enter" and not modifiers & (META | ALT))
+        # A modified key types nothing. Enter keeps its return all the same, because that is
+        # what clicks a focused button: without it a test that a chord presses no button could
+        # not fail. Which chords a real keyboard sends with one is not settled here.
+        types = not modifiers or key == "Enter"
         typed = {"text": text} if text and types else {}
         self.command(
             "Input.dispatchKeyEvent",
@@ -131,7 +135,27 @@ class Page:
             **event,
             **typed,
         )
-        self.command("Input.dispatchKeyEvent", type="keyUp", **event)
+        if release:
+            self.command("Input.dispatchKeyEvent", type="keyUp", **event)
+
+    def centre(self, selector: str) -> tuple[float, float]:
+        x, y = self.evaluate(
+            f"(r => [r.x + r.width / 2, r.y + r.height / 2])"
+            f"(document.querySelector({selector!r}).getBoundingClientRect())"
+        )
+        return x, y
+
+    def mouse(self, event: str, at: tuple[float, float], *, count: int = 1) -> None:
+        x, y = at
+        self.command(
+            "Input.dispatchMouseEvent", type=event, x=x, y=y, button="left", clickCount=count
+        )
+
+    def click(self, selector: str, *, count: int = 1) -> None:
+        """A left click on the element; `count=2` is the second click of a double click."""
+        at = self.centre(selector)
+        self.mouse("mousePressed", at, count=count)
+        self.mouse("mouseReleased", at, count=count)
 
 
 @contextmanager

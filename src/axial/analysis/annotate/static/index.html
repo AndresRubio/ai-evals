@@ -62,8 +62,8 @@
     <h3 style="margin-top:12px">Critique — why</h3>
     <textarea id="critique" placeholder="The reasoning here becomes few-shot material for the judge."></textarea>
     <div class="row">
-      <button class="pass" onclick="save('pass')">Pass (p)</button>
-      <button class="fail" onclick="save('fail')">Fail (f)</button>
+      <button class="pass" onclick="saveOnce(event, 'pass')">Pass (p)</button>
+      <button class="fail" onclick="saveOnce(event, 'fail')">Fail (f)</button>
       <button onclick="move(-1)">← Prev</button>
       <button onclick="move(1)">Next →</button>
     </div>
@@ -124,7 +124,21 @@ function renderNoCritique() {
   document.getElementById("no-critique-saved").textContent = "";
 }
 
+// One save at a time: a second one before the reply would write the same story again and
+// then skip the next.
+let saving = false;
+
 async function save(verdict) {
+  if (saving) return;
+  saving = true;
+  try {
+    await saveStory(verdict);
+  } finally {
+    saving = false;
+  }
+}
+
+async function saveStory(verdict) {
   const item = items[i], number = i + 1;
   const body = {
     open_code: document.getElementById("open_code").value,
@@ -149,16 +163,25 @@ function move(step) {
   render();
 }
 
-// A held key repeats its keydown, so only the first one may save: each save moves to the
-// next story, and the repeats would grade stories nobody has read.
+// Each save moves to the next story, so a held key and the second click of a double click
+// would grade a story nobody has read. Only the first press or click may save.
 function saveOnce(e, verdict) {
-  if (!e.repeat) save(verdict);
+  if (!e.repeat && !(e.detail > 1)) save(verdict);
 }
 
+// A focused button takes Enter and Space as a click, so the mouse never leaves one focused:
+// a Space meant to scroll would grade the next story.
+document.addEventListener("mousedown", e => {
+  if (!e.target.closest("button")) return;
+  e.preventDefault();
+  document.activeElement.blur();
+});
+
 document.addEventListener("keydown", e => {
-  // A focused button takes Enter as a click, and clicking Pass leaves it focused: a held
-  // Enter would grade story after story, and Ctrl+Enter would pass where the hint says fail.
-  if (e.key === "Enter" && e.target.tagName === "BUTTON" && (e.repeat || e.metaKey || e.ctrlKey || e.altKey)) {
+  // A button reached with Tab takes them too. Held, they would grade story after story, and
+  // with a modifier they are a shortcut: Ctrl+Enter would pass where the hint says fail.
+  const clicks = e.key === "Enter" || e.key === " ";
+  if (clicks && e.target.tagName === "BUTTON" && (e.repeat || e.metaKey || e.ctrlKey || e.altKey)) {
     e.preventDefault();
     return;
   }
