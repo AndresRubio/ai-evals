@@ -17,9 +17,10 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
+from axial.analysis.label_sources import source_lines
 from axial.core.store import Store
 from axial.errors import AxialError, InvariantViolation
-from axial.judge.promotion import require_promoted
+from axial.judge.promotion import promoted_label_sources, require_promoted
 from axial.judge.run import read_verdicts
 from axial.monitor.measure import (
     SATURATION_WARNING,
@@ -78,6 +79,12 @@ def _load(store: Store, mode: str, version: int) -> list[dict[str, Any]]:
     return rows
 
 
+def _label_messages(store: Store, mode: str, version: int) -> list[str]:
+    """Who made the labels promoted judge `mode` v`version` was measured against, when a
+    model made any. A warning only: it never changes a decision."""
+    return source_lines(promoted_label_sources(store, mode, version), f"judge v{version} ")
+
+
 def gate(
     store: Store,
     mode: str,
@@ -93,12 +100,14 @@ def gate(
 
     failure_rate = sum(candidate) / len(candidate)
     messages.append(f"{mode} v{version}: failure rate {failure_rate:.3f} over {len(candidate)} traces")
+    messages += _label_messages(store, mode, version)
 
     if failure_rate == 0.0:
         messages.append(SATURATION_WARNING)
 
     if baseline_version is not None:
         base_rows = _load(store, mode, baseline_version)
+        messages += _label_messages(store, mode, baseline_version)
         # Paired by trace id, in the candidate's order. Row order in verdicts.jsonl says
         # nothing about which case is which: re-running a split appends it after the
         # others. An id repeated on either side cannot be paired, so it is refused.
@@ -383,6 +392,7 @@ def gate_batches(
         )
     candidate, candidate_rows = _load_fresh(store, mode, batch)
     messages = summary_lines(candidate) + _set_aside_messages(candidate, "note")
+    messages += _label_messages(store, mode, candidate.judge_version)
     passed = True
 
     if candidate.flagged == 0:

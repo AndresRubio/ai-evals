@@ -73,8 +73,8 @@ example, not committed, so nothing here demonstrates that directly.)
 | `axial sample` | traces | a review batch (`random`, `outlier`, `longest`, `perplexity`); targeted strategies mix in a random slice (30% by default, `--random-fraction`) |
 | `axial annotate` | a batch | open codes, verdicts and critiques |
 | `axial taxonomy` | your open codes | a failure taxonomy with prevalence |
-| `axial label-from-reviews` | one or more annotated review sessions + a failure mode | human labels, converted from `verdict`/`critique`/`annotator` |
-| `axial label-import` | a labels JSONL + a mode name | human labels, for labels made elsewhere |
+| `axial label-from-reviews` | one or more annotated review sessions + a failure mode | labels, converted from `verdict`/`critique`/`annotator` |
+| `axial label-import` | a labels JSONL + a mode name | labels made elsewhere: a person's, or a [listed model's](#labels-made-by-a-model) |
 | `axial split` | labels | a stratified, seeded, frozen split |
 | `axial judge` | a split + a prompt | verdicts, and errors kept separate |
 | `axial tune-threshold` | a decision model's dev verdicts | a threshold chosen on dev, cross-validated; with `--write`, the next judge version |
@@ -96,7 +96,8 @@ The refusals are the product.
   catches the obvious cases — a model's own name, "bot", "synthetic" — before a
   label enters dev or test, because a judge aligned to machine labels is aligned to
   itself. It is a speed bump, not a security boundary: it cannot stop someone
-  determined to record machine output under a human name.
+  determined to record machine output under a human name. A project can accept the
+  labels of a model it names; see [Labels made by a model](#labels-made-by-a-model).
 - **The test split is write-once.** Redrawing it invalidates every number reported
   against it, so `axial` will not do it quietly.
 - **Few-shot examples come from train only.**
@@ -193,6 +194,51 @@ The refusals are the product.
 - **No floating model aliases.** A judge model must be pinned to an exact version.
   An alias that moves swaps the judge underneath a `PROMOTED` marker whose hashes
   still match, so the gate keeps attesting to an alignment run nobody performed.
+
+### Labels made by a model
+
+`axial` refuses a label whose annotator looks like a model. A project that decides to use
+a model's labels as ground truth names that model near the top of `.axial/config.toml`,
+above `[thresholds]`:
+
+```toml
+machine_annotators = ["claude-sonnet-5-6"]
+```
+
+The list is empty by default. A name has to match the label's `annotator` exactly, so
+this line does not admit `claude-opus-5-6`. `label-import` and `label-from-reviews` then
+record that model's labels under its own name.
+
+A rate measured on those labels shows how often the judge agrees with that model. It does
+not show that either is right: where the model misreads a case, a judge that makes the
+same mistake scores as correct, and one that reads it properly scores as wrong. If the
+judge runs on the model that made the labels, or a close relative, expect the two to share
+mistakes and the rate to look better than it should. A corrected failure rate from
+`measure` carries the same limit. To learn how far to trust the labels, have a person
+label a sample of the same traces without seeing the model's verdicts, and compare.
+
+So every command that prints such a rate also prints whose labels are behind it:
+
+```text
+dev: 30 of 30 labels made by a model (claude-sonnet-5-6)
+test: 22 of 30 labels made by a model (claude-sonnet-5-6), 8 by a person
+```
+
+`split`, `align`, `tune-threshold`, `promote`, `measure`, `gate` and `checks --slice-by`
+do this, and `alignment.md` stops calling the labels human. A judge measured on a model's
+labels can be promoted and can gate a build, at the same bar as any other. `promote`
+writes the counts into the promotion record, where `measure` and `gate` read them.
+
+A person's label always wins over a model's for the same trace, whichever was recorded
+first, and the import says how many of the model's it left out. The promotion record keeps
+the counts it was written with, so run `axial promote` again after a person confirms a
+model's label or after you edit the list. That calls no model. When a person changes a
+label's verdict, or rewords the critique of a few-shot example, the judge has to be judged
+again first.
+
+Take a name off the list only if it looks like a model's. Its new labels are then refused,
+and those already recorded still count as a model's. A name the check does not recognise
+is taken for a person's once it is off the list, along with every label under it.
 
 ## Quickstart
 
@@ -334,8 +380,9 @@ Two things it cannot do:
 
 Cheap labels are also the fastest route to breaking the second invariant. At roughly
 $0.0004 a decision it becomes tempting to label the whole corpus — but a machine label in
-dev or test means your alignment numbers measure the judge against itself. Machine labels
-belong in triage and in train, nowhere else.
+dev or test means your alignment numbers measure the judge against a model, or against
+itself. Keep machine labels in triage unless you have read
+[Labels made by a model](#labels-made-by-a-model) and accept what the numbers then show.
 
 The adapter is exercised offline against a stubbed transport. It has not been run against
 the live endpoint here.
@@ -360,8 +407,8 @@ question. `--perplexity-field` chooses the side to rank on (`input`, the default
 confident, completely fabricated answer is low-perplexity text. The literature is
 consistent that perplexity correlates poorly with downstream task performance, degrades
 as inputs get longer, and cannot be compared across tokenisers or corpora. So it never
-becomes a verdict, a label or an input to alignment — invariant 2 already forbids a
-machine score from becoming a label in dev or test, and this is a machine score.
+becomes a verdict, a label or an input to alignment. A project can accept a named
+model's labels, each with a verdict and a critique, and a score is neither.
 
 **The model is fitted to your corpus, not pretrained.** The question is "unusual
 compared to *my* production traffic", so your traffic is the reference distribution.

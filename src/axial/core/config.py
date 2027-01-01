@@ -82,6 +82,8 @@ class Thresholds:
 class Config:
     judge_model: str = "claude-opus-5"
     annotator: str | None = None
+    # Models whose labels this project accepts as ground truth, by exact annotator name.
+    machine_annotators: tuple[str, ...] = ()
     min_open_codes: int = 30
     split_fractions: tuple[float, float, float] = (0.15, 0.42, 0.43)
     thresholds: Thresholds = Thresholds()
@@ -122,6 +124,18 @@ def _text[D: (str, None)](raw: dict[str, Any], key: str, default: D) -> str | D:
     if not isinstance(value, str):
         raise AxialError(f"{key} must be a string, got {value!r}")
     return value
+
+
+def _names(raw: dict[str, Any], key: str) -> tuple[str, ...]:
+    value = raw.get(key, [])
+    # A padded or blank name could never equal the annotator it was meant to list.
+    if not isinstance(value, list) or not all(
+        isinstance(name, str) and name and name == name.strip() for name in value
+    ):
+        raise AxialError(
+            f'{key} must be a list of annotator names such as ["claude-sonnet-5-6"], got {value!r}'
+        )
+    return tuple(value)
 
 
 def load_config(store: Store) -> Config:
@@ -209,6 +223,7 @@ def _config_from(raw: dict[str, Any]) -> Config:
     return Config(
         judge_model=_text(raw, "judge_model", "claude-opus-5"),
         annotator=_text(raw, "annotator", None),
+        machine_annotators=_names(raw, "machine_annotators"),
         min_open_codes=_number(raw, "min_open_codes", 30, int),
         split_fractions=(fractions_float[0], fractions_float[1], fractions_float[2]),
         thresholds=thresholds,

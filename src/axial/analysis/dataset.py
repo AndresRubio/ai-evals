@@ -1,7 +1,9 @@
 """Ground-truth labels and the train/dev/test split.
 
 Two refusals live here. Machine-generated labels may not enter a dataset, because a
-judge aligned to machine labels is aligned to itself. And the test split is
+judge aligned to machine labels is aligned to itself, unless the project lists the model
+under `machine_annotators` in config.toml; `label_sources` then counts its labels apart
+from a person's wherever a number rests on them. And the test split is
 write-once: once saved, it can only be re-saved identically, so a number reported
 against test cannot quietly become a number reported against a split redrawn until
 it flattered the judge.
@@ -20,6 +22,7 @@ from __future__ import annotations
 
 import re
 import warnings
+from collections.abc import Collection
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -210,14 +213,24 @@ def has_critique(critique: str | None) -> bool:
     return bool((critique or "").strip())
 
 
-def _check_human(label: Label) -> None:
+def made_by_model(label: Label, machine_annotators: Collection[str]) -> bool:
+    """Whether a model made `label`: its annotator is one the project lists, in any case,
+    or looks like a model. The second keeps a model's labels from turning into a person's
+    when its name is taken off the list."""
+    annotator = label.annotator.strip()
+    listed = {name.casefold() for name in machine_annotators}
+    return annotator.casefold() in listed or _looks_machine(annotator)
+
+
+def _check_label(label: Label, machine_annotators: Collection[str]) -> None:
     annotator = (label.annotator or "").strip()
     if not annotator:
         raise InvariantViolation(
             f"label for {label.trace_id!r} has no annotator; every label must name the "
             "human who made it"
         )
-    if _looks_machine(annotator):
+    accepted = annotator in machine_annotators
+    if not accepted and _looks_machine(annotator):
         raise InvariantViolation(
             f"annotator {annotator!r} looks like a model, not a human. Ground-truth labels "
             "must be human, because a judge aligned to machine labels is aligned to itself. "
@@ -225,7 +238,16 @@ def _check_human(label: Label) -> None:
             "obvious cases and nothing more; someone determined to record machine labels "
             "under a human name can. If that's a real concern here, label the data yourself, "
             "or record the machine's output as a judge run to be validated, not as ground "
-            "truth."
+            "truth. A project that accepts this model's labels as ground truth lists its name "
+            "under `machine_annotators` in .axial/config.toml, and every number measured "
+            "against them then says so."
+        )
+    if not accepted and made_by_model(label, machine_annotators):
+        listed = next(n for n in machine_annotators if n.casefold() == annotator.casefold())
+        raise InvariantViolation(
+            f"annotator {annotator!r} differs only in case from {listed!r}, which "
+            "`machine_annotators` in .axial/config.toml lists. Names there match exactly, so "
+            "write both the same way."
         )
     if not has_critique(label.critique):
         raise InvariantViolation(
@@ -238,18 +260,40 @@ def _labels_path(store: Store, mode: str) -> Path:
     return store.dataset_dir(mode) / "labels.jsonl"
 
 
-def check_labels(labels: list[Label]) -> None:
+def check_labels(labels: list[Label], machine_annotators: Collection[str] = ()) -> None:
     """Refuse the first label `add_labels` would refuse: no annotator, one that looks
-    like a model, or an empty critique. A caller with a side effect to run before the
+    like a model `machine_annotators` does not list, or an empty critique. A caller with a side effect to run before the
     write, such as withdrawing a promotion, checks first so a refusal leaves no trace."""
     for label in labels:
-        _check_human(label)
+        _check_label(label, machine_annotators)
 
 
-def add_labels(store: Store, mode: str, labels: list[Label]) -> None:
-    check_labels(labels)
-    existing = {lbl.trace_id: lbl for lbl in read_labels(store, mode)}
-    for label in labels:
+def without_overruled(
+    existing: list[Label], incoming: list[Label], machine_annotators: Collection[str]
+) -> list[Label]:
+    """`incoming` without each model's label for a trace a person has labelled, whether
+    that label is in `existing` or anywhere in `incoming`."""
+    by_a_person = {
+        label.trace_id
+        for label in [*existing, *incoming]
+        if not made_by_model(label, machine_annotators)
+    }
+    return [
+        label
+        for label in incoming
+        if label.trace_id not in by_a_person or not made_by_model(label, machine_annotators)
+    ]
+
+
+def add_labels(
+    store: Store, mode: str, labels: list[Label], machine_annotators: Collection[str] = ()
+) -> None:
+    """Record `labels`. A later label for a trace replaces an earlier one, except that a
+    model's never replaces a person's."""
+    check_labels(labels, machine_annotators)
+    recorded = read_labels(store, mode)
+    existing = {lbl.trace_id: lbl for lbl in recorded}
+    for label in without_overruled(recorded, labels, machine_annotators):
         existing[label.trace_id] = label
     store.write_jsonl(
         _labels_path(store, mode),
@@ -294,7 +338,7 @@ def labels_from_reviews(reviews: list[Review]) -> tuple[list[Label], int]:
 
     This does not itself enforce the human-annotator or non-blank-critique
     rules -- the labels it returns still go through `add_labels`, so every
-    existing refusal there (a blank critique, a machine-looking annotator)
+    existing refusal there (a blank critique, a model the project does not list)
     still applies to labels that arrive this way.
     """
     labels: list[Label] = []
