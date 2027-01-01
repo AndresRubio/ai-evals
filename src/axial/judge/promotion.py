@@ -24,9 +24,9 @@ import math
 import re
 from collections.abc import Collection, Iterable, Mapping
 from pathlib import Path
-from typing import Any, Literal, NamedTuple
+from typing import Annotated, Any, Literal, NamedTuple
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import Field, TypeAdapter, ValidationError
 
 from axial.analysis.dataset import Label, read_labels
 from axial.analysis.label_sources import LabelSources, source_lines, verdict_label_sources
@@ -106,7 +106,10 @@ VERDICTS_HASH_KEY = "verdicts_sha256"
 PROMPT_HASH_KEY = "prompt_sha256"
 LABEL_SOURCES_KEY = "label_sources"
 
-_LABEL_SOURCES = TypeAdapter(dict[Literal["dev", "test"], LabelSources])
+# Both splits, as `promote` always writes: a record with one of them has lost the other.
+_LABEL_SOURCES: TypeAdapter[dict[Literal["dev", "test"], LabelSources]] = TypeAdapter(
+    Annotated[dict[Literal["dev", "test"], LabelSources], Field(min_length=2)]
+)
 
 
 def format_promoted_marker(
@@ -275,7 +278,7 @@ def require_promoted(store: Store, mode: str, version: int) -> PromotedHashes:
     if not marker_path.exists():
         raise InvariantViolation(
             f"judge {mode} v{version} has not been promoted. Run `axial promote` — a judge "
-            "whose agreement with human labels was never measured on test cannot gate a build."
+            "whose agreement with the labels was never measured on test cannot gate a build."
         )
     try:
         text = marker_path.read_text(encoding="utf-8")

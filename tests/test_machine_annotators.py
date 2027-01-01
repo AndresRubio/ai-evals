@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import shutil
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from pathlib import Path
 
 import pytest
@@ -66,6 +66,12 @@ def annotators(repo: Path) -> dict[str, str]:
 
 def labels_file(repo: Path) -> Path:
     return Store(repo).dataset_dir(MEASURE_MODE) / "labels.jsonl"
+
+
+def drop_label(repo: Path, trace_id: str) -> None:
+    """Take one row out of labels.jsonl, as an edit by hand does."""
+    kept = [x for x in read_labels(Store(repo), MEASURE_MODE) if x.trace_id != trace_id]
+    Store(repo).write_jsonl(labels_file(repo), [x.model_dump() for x in kept])
 
 
 # --- the setting --------------------------------------------------------------------
@@ -229,24 +235,47 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     build_promoted_judge(store)
     monkeypatch.setattr(cli, "build_judge_model", fake_judge_builder())
     configure(tmp_path, LISTED)
-    machine = {*DEV_BY_MODEL, *TEST_BY_MODEL}
-    rows = [
-        label_row(lbl.trace_id, lbl.label, MODEL if lbl.trace_id in machine else "maria")
-        for lbl in read_labels(store, MEASURE_MODE)
-    ]
-    labels_file(tmp_path).unlink()
-    assert import_rows(tmp_path, rows).exit_code == 0
-    assert axial(tmp_path, "promote", MEASURE_MODE, "1").exit_code == 0
+    label_again(tmp_path, [*DEV_BY_MODEL, *TEST_BY_MODEL])
     return tmp_path
 
 
-def by_a_person(repo: Path) -> None:
-    """Drop the labels and import them again as one person's, with no model listed."""
-    rows = [label_row(x.trace_id, x.label, "maria") for x in read_labels(Store(repo), MEASURE_MODE)]
+def label_again(repo: Path, by_model: Collection[str]) -> None:
+    """Drop the labels, import the same values again with `by_model` under the model's name
+    and the rest under a person's, and promote."""
+    rows = [
+        label_row(lbl.trace_id, lbl.label, MODEL if lbl.trace_id in by_model else "maria")
+        for lbl in read_labels(Store(repo), MEASURE_MODE)
+    ]
     labels_file(repo).unlink()
-    configure(repo, "")
     assert import_rows(repo, rows).exit_code == 0
     assert axial(repo, "promote", MEASURE_MODE, "1").exit_code == 0
+
+
+def by_a_person(repo: Path) -> None:
+    """Make every label one person's, with no model listed."""
+    configure(repo, "")
+    label_again(repo, [])
+
+
+def judge_fails_dev_01(repo: Path) -> None:
+    """Make the judge disagree with the label of dev-01, which is a pass."""
+    store = Store(repo)
+    path = store.judge_dir(MEASURE_MODE, 1) / "verdicts.jsonl"
+    store.write_jsonl(
+        path,
+        [
+            {**r, "verdict": True} if r["trace_id"] == "dev-01" else r
+            for r in store._read_jsonl(path)
+        ],
+    )
+
+
+def dev_01_heading(repo: Path) -> str:
+    """The line of alignment.md that says whose label the judge disagreed with."""
+    assert axial(repo, "align", MEASURE_MODE, "1").exit_code == 0
+    text = (Store(repo).judge_dir(MEASURE_MODE, 1) / "alignment.md").read_text()
+    [line] = [x for x in text.splitlines() if x.startswith("**") and "(annotator" in x]
+    return line
 
 
 def run_measure(repo: Path, name: str = "week-1") -> Result:
@@ -286,6 +315,21 @@ def test_a_command_says_how_many_labels_a_model_made(project: Path, command: str
     output = plain_output(COMMANDS[command](project))
     assert DEV_LINE in output
     assert TEST_LINE in output
+
+
+def test_a_refusal_over_a_missing_label_does_not_ask_for_a_persons(project: Path):
+    store = Store(project)
+    path = store.judge_dir(MEASURE_MODE, 1) / "verdicts.jsonl"
+    store.write_jsonl(path, [{k: v for k, v in r.items() if k != "truth"} for r in store._read_jsonl(path)])
+    for command in ("align", "promote"):
+        result = axial(project, command, MEASURE_MODE, "1")
+        assert result.exit_code == 1
+        assert "have no label" in result.output
+        assert "human" not in result.output
+    (store.judge_dir(MEASURE_MODE, 1) / "PROMOTED").unlink()
+    result = COMMANDS["gate-version"](project)
+    assert "has not been promoted" in result.output
+    assert "human" not in result.output
 
 
 @pytest.mark.parametrize("command", COMMANDS)
@@ -404,22 +448,45 @@ def test_a_label_changed_since_the_judge_ran_is_not_counted_as_a_persons(project
     )
 
 
-def test_a_changed_label_is_never_listed_as_the_persons_who_changed_it(project: Path):
-    # The model said dev-01 passes and the judge disagreed; the person sides with the judge.
-    store = Store(project)
-    path = store.judge_dir(MEASURE_MODE, 1) / "verdicts.jsonl"
-    store.write_jsonl(
-        path,
-        [
-            {**r, "verdict": True} if r["trace_id"] == "dev-01" else r
-            for r in store._read_jsonl(path)
-        ],
+def test_a_changed_label_stays_in_the_total_after_the_list_is_emptied(project: Path):
+    # The one test label a model made is the one that changed. Only dev still holds any.
+    label_again(project, [*DEV_BY_MODEL, "test-000"])
+    configure(project, "")
+    import_rows(project, [label_row("test-000", False, "maria")], "--withdraw-promotions")
+    output = plain_output(axial(project, "align", MEASURE_MODE, "1"))
+    assert DEV_LINE in output
+    assert (
+        "test: 0 of 100 labels made by a model, 99 by a person, "
+        "1 changed or removed since the judge ran" in output
     )
+
+
+@pytest.mark.parametrize("config", [LISTED, ""])
+def test_a_changed_label_is_never_listed_as_the_persons_who_changed_it(
+    project: Path, config: str
+):
+    # The model said dev-01 passes and the judge disagreed; the person sides with the judge.
+    judge_fails_dev_01(project)
+    configure(project, config)
     import_rows(project, [label_row("dev-01", True, "maria")], "--withdraw-promotions")
-    assert axial(project, "align", MEASURE_MODE, "1").exit_code == 0
-    text = (store.judge_dir(MEASURE_MODE, 1) / "alignment.md").read_text()
-    assert "**Label** (annotator `maria`): (label changed since this run" in text
-    assert "**Human**" not in text
+    assert dev_01_heading(project).startswith(
+        "**Label** (annotator `maria`): (label changed since this run"
+    )
+
+
+@pytest.mark.parametrize("config", [LISTED, ""])
+def test_a_removed_label_is_never_listed_as_a_persons(project: Path, config: str):
+    judge_fails_dev_01(project)
+    configure(project, config)
+    drop_label(project, "dev-01")
+    assert dev_01_heading(project).startswith("**Label** (annotator `(unknown)`)")
+
+
+def test_a_removed_label_is_listed_as_before_where_no_model_made_any(project: Path):
+    by_a_person(project)
+    judge_fails_dev_01(project)
+    drop_label(project, "dev-01")
+    assert dev_01_heading(project).startswith("**Human** (annotator `(unknown)`)")
 
 
 def test_a_changed_label_is_not_reported_as_a_models_when_no_model_made_one(project: Path):
@@ -513,15 +580,22 @@ def test_the_measurement_itself_records_who_made_the_labels(project: Path):
     assert any(TEST_LINE in note for note in json.loads(path.read_text())["notes"])
 
 
+def both_splits(counts: str) -> str:
+    return f'{{"dev": {counts}, "test": {counts}}}'
+
+
 @pytest.mark.parametrize(
     "value",
     [
         "not json",
         "[]",
-        '{"test": {"total": "many", "by_model": {}}}',
-        '{"test": {"total": 10, "by_model": {"m": 50}}}',
-        '{"test": {"total": 10, "by_model": {"m": -1}}}',
-        '{"holdout": {"total": 10, "by_model": {"m": 1}}}',
+        "{}",
+        '{"test": {"total": 10, "by_model": {"m": 1}}}',
+        both_splits('{"total": "many", "by_model": {}}'),
+        both_splits('{"total": 10, "by_model": {"m": 50}}'),
+        both_splits('{"total": 10, "by_model": {"m": -1}}'),
+        both_splits('{"total": 10, "by_model": {"m": 0}}'),
+        '{"dev": {"total": 10, "by_model": {"m": 1}}, "holdout": {"total": 10, "by_model": {"m": 1}}}',
     ],
 )
 @pytest.mark.parametrize("command", ["measure", "gate-version"])

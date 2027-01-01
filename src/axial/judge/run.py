@@ -99,13 +99,13 @@ def read_errors(store: Store, path: Path) -> list[dict[str, Any]]:
     return [row.model_dump(exclude_unset=True) for row in store.read_models(path, ErrorRow)]
 
 
-def require_human_labels(rows: list[dict[str, Any]]) -> None:
-    """Refuse verdict rows that carry no human label."""
+def require_labels(rows: list[dict[str, Any]]) -> None:
+    """Refuse verdict rows that carry no label."""
     missing = [v.get("trace_id") for v in rows if v.get("truth") is None]
     if missing:
         raise ValueError(
-            f"{len(missing)} verdict row(s) have no human label ({missing[:3]}); a judge can "
-            "only be aligned against labels a human made"
+            f"{len(missing)} verdict row(s) have no label ({missing[:3]}); a judge can "
+            "only be aligned against labelled traces"
         )
 
 
@@ -260,7 +260,7 @@ def run_judge(
                     "trace_id": trace.trace_id,
                     "split": split,
                     "failure_class": "unlabelled",
-                    "detail": "no human label for this trace; a verdict with no ground "
+                    "detail": "no label for this trace; a verdict with no ground "
                     "truth cannot be scored and must not carry truth=None downstream",
                     "prompt_sha256": fingerprint,
                 }

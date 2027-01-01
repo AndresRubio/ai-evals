@@ -31,12 +31,14 @@ agreement with a person.
 - The counts come from the labels as they are now, so a person confirming a label shows up
   without judging again. A label whose value changed since the judge ran is counted as
   changed, because the rate was not measured against it.
-- Nothing new is printed or stored when people made every label. In a project that lists a
-  model, labels that changed since the judge ran are the exception, because a model may have
-  made the ones it was scored against.
+- Nothing new is printed or stored when people made every label. Labels that changed or
+  went since the judge ran are the exception where the project lists a model or the mode
+  still holds a label one made, because a model may have made the ones it was scored
+  against.
 
 ## Limits
 
 The list says which names a project accepts. It cannot tell who really made a label, and
 an edit by hand to a labels file or a promotion record can hide a model's part, as such
-edits could before.
+edits could before. Once the list is empty and the last of a model's labels in a mode has
+been replaced, nothing on file shows that a model made any, and the labels read as people's.

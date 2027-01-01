@@ -472,7 +472,7 @@ def test_promote_before_judging_test_fails_cleanly() -> None:
 
 
 @pytest.mark.parametrize("command", ["align", "promote"])
-def test_align_and_promote_refuse_a_verdict_with_no_human_label_in_one_line(command: str) -> None:
+def test_align_and_promote_refuse_a_verdict_with_no_label_in_one_line(command: str) -> None:
     """A verdict row without `truth` cannot be aligned; the refusal says why."""
     write_verdicts(
         [
@@ -480,7 +480,7 @@ def test_align_and_promote_refuse_a_verdict_with_no_human_label_in_one_line(comm
             {"trace_id": "t1", "split": "test", "verdict": True, "truth": True},
         ]
     )
-    assert_one_line_refusal(run(command, "m", "1"), f"could not {command} m v1", "no human label")
+    assert_one_line_refusal(run(command, "m", "1"), f"could not {command} m v1", "have no label")
 
 
 def test_checks_before_judge_fails_cleanly() -> None:

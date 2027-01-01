@@ -407,13 +407,13 @@ def test_tuning_refuses_a_recorded_value_that_is_not_a_probability(bad):
         tune_from_verdicts(rows, _jev_spec(), Thresholds())
 
 
-def test_tuning_refuses_a_row_with_no_human_label():
+def test_tuning_refuses_a_row_with_no_label():
     rows = _rows("dev", _separable())
     rows[0]["truth"] = None
-    with pytest.raises(AxialError, match="human label"):
+    with pytest.raises(AxialError, match="have no label"):
         tune_from_verdicts(rows, _jev_spec(), Thresholds())
     del rows[0]["truth"]
-    with pytest.raises(AxialError, match="human label"):
+    with pytest.raises(AxialError, match="have no label"):
         tune_from_verdicts(rows, _jev_spec(), Thresholds())
 
 

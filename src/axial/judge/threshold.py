@@ -35,7 +35,7 @@ from axial.core.config import Thresholds
 from axial.core.model import is_decision_model
 from axial.core.store import Store
 from axial.errors import AxialError, InvariantViolation
-from axial.judge.run import require_human_labels, row_probability
+from axial.judge.run import require_labels, row_probability
 from axial.judge.spec import JudgeSpec
 from axial.stats.align import Alignment, align, tpr_tnr
 
@@ -259,7 +259,7 @@ def tune_from_verdicts(
                 "must be promoted again."
             )
     try:
-        require_human_labels(rows)
+        require_labels(rows)
         recorded = [row_probability(v) for v in rows]
     except ValueError as exc:
         raise AxialError(str(exc)) from None

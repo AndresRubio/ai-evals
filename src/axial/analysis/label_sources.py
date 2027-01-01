@@ -12,7 +12,7 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
 from typing import Any, Self
 
-from pydantic import BaseModel, ConfigDict, NonNegativeInt, model_validator
+from pydantic import BaseModel, ConfigDict, NonNegativeInt, PositiveInt, model_validator
 
 from axial.analysis.dataset import Label, made_by_model
 
@@ -24,7 +24,7 @@ class LabelSources(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     total: NonNegativeInt
-    by_model: dict[str, NonNegativeInt]
+    by_model: dict[str, PositiveInt]
     unknown: NonNegativeInt = 0
 
     @model_validator(mode="after")
@@ -80,6 +80,15 @@ def split_label_sources(
     }
 
 
+def a_model_may_have_labelled(labels: Iterable[Label], machine_annotators: Collection[str]) -> bool:
+    """Whether a label of this mode that changed or went may have been a model's: a model
+    is listed, or made one of the `labels` still there. Anywhere else `add_labels` let
+    only people in."""
+    return bool(machine_annotators) or any(
+        made_by_model(label, machine_annotators) for label in labels
+    )
+
+
 def verdict_label_sources(
     verdicts: Iterable[Mapping[str, Any]],
     labels: Iterable[Label],
@@ -90,11 +99,12 @@ def verdict_label_sources(
     against, leaving out a split with no verdicts.
 
     A verdict row keeps the label's value and not its maker, so the maker is read from
-    `labels`. Where the value there is another one now, or is gone, the maker of the
-    label that was scored is unknown. That is only counted where a model is listed or
-    made another of the labels: anywhere else `add_labels` let only people in.
+    `labels`, which holds every label of the mode. Where the value there is another one
+    now, or is gone, the maker of the label that was scored is unknown. That is only
+    counted where `a_model_may_have_labelled` says it could have been a model.
     """
     by_id = {label.trace_id: label for label in labels}
+    a_model_may_have = a_model_may_have_labelled(by_id.values(), machine_annotators)
     found: dict[str, LabelSources] = {}
     for split in splits:
         rows = {str(row["trace_id"]): row for row in verdicts if row.get("split") == split}
@@ -105,9 +115,6 @@ def verdict_label_sources(
             for trace_id, row in rows.items()
             if (label := by_id.get(trace_id)) is not None and label.label == row.get("truth")
         ]
-        a_model_may_have = bool(machine_annotators) or any(
-            made_by_model(label, machine_annotators) for label in scored
-        )
         unknown = len(rows) - len(scored) if a_model_may_have else 0
         found[split] = label_sources(scored, machine_annotators, unknown=unknown)
     return found

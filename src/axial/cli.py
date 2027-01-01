@@ -560,7 +560,7 @@ def align(
         dev = alignment_from_verdicts(verdicts, "dev")
         has_test = any(v.get("split") == "test" for v in verdicts)
         test = alignment_from_verdicts(verdicts, "test") if has_test else None
-    except ValueError as exc:  # no human label, or a recorded probability that is not one
+    except ValueError as exc:  # no label, or a recorded probability that is not one
         _fail(f"could not align {mode} v{version}: {_one_line(exc)}")
     notes: list[str] = []
     if test is not None:
@@ -752,7 +752,7 @@ def promote(
     try:
         dev = alignment_from_verdicts(verdicts, "dev")
         test = alignment_from_verdicts(verdicts, "test")
-    except ValueError as exc:  # a verdict row that carries no human label
+    except ValueError as exc:  # a verdict row that carries no label
         _fail(f"could not promote {mode} v{version}: {_one_line(exc)}")
     try:
         sources = do_promote(

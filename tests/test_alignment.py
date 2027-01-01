@@ -28,7 +28,7 @@ def test_alignment_from_verdicts_filters_by_split():
 
 def test_alignment_from_verdicts_rejects_rows_without_truth():
     verdicts = [{"trace_id": "a", "split": "dev", "verdict": True, "truth": None}]
-    with pytest.raises(ValueError, match="no human label"):
+    with pytest.raises(ValueError, match="have no label"):
         alignment_from_verdicts(verdicts, "dev", seed=1)
 
 

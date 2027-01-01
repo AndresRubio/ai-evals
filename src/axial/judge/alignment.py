@@ -16,11 +16,11 @@ from pathlib import Path
 from typing import Any, Literal
 
 from axial.analysis.dataset import Label, made_by_model
-from axial.analysis.label_sources import LabelSources, source_lines
+from axial.analysis.label_sources import LabelSources, a_model_may_have_labelled, source_lines
 from axial.core.store import Store
 from axial.core.traces import Trace
 from axial.errors import InvariantViolation
-from axial.judge.run import require_human_labels, row_probability
+from axial.judge.run import require_labels, row_probability
 from axial.stats.align import Alignment, align
 
 
@@ -28,7 +28,7 @@ def alignment_from_verdicts(
     verdicts: list[dict[str, Any]], split: str, *, seed: int = 0
 ) -> Alignment:
     rows = [v for v in verdicts if v.get("split") == split]
-    require_human_labels(rows)
+    require_labels(rows)
     y_true = [bool(v["truth"]) for v in rows]
     y_pred = [bool(v["verdict"]) for v in rows]
     # A Brier score over part of a split would be a different number from the one
@@ -140,6 +140,8 @@ def find_disagreements(
         )
     label_by_id = {lbl.trace_id: lbl for lbl in labels}
     trace_by_id = {t.trace_id: t for t in traces}
+    # Whose label it was when nothing says any more who made the one that was scored.
+    lost_labeller = "Label" if a_model_may_have_labelled(labels, machine_annotators) else "Human"
     found: list[Disagreement] = []
     for row in verdicts:
         if row.get("split") != split or row.get("truth") is None:
@@ -151,15 +153,14 @@ def find_disagreements(
         label = label_by_id.get(trace_id)
         trace = trace_by_id.get(trace_id)
         critique = (label.critique.strip() if label else "") or "(no critique recorded)"
-        labeller = "Human"
-        if label is not None and made_by_model(label, machine_annotators):
-            labeller = "Model label"
+        if label is None or label.label != truth:
+            labeller = lost_labeller
+        else:
+            labeller = "Model label" if made_by_model(label, machine_annotators) else "Human"
         if label is not None and label.label != truth:
             # The kind, like the alignment table, follows the truth this run was scored
             # on; a critique written for the new label would argue against its heading.
             critique = "(label changed since this run; re-run `axial judge`)"
-            if machine_annotators:
-                labeller = "Label"  # a model may have made the one that was scored
         found.append(
             Disagreement(
                 trace_id=trace_id,
